@@ -76,13 +76,13 @@ Meta: chegar a **dezembro de 2027** com uma realidade financeira muito melhor.
 
 ## Rodar no computador (desenvolvimento)
 ```bash
-cd app && python3 -m http.server 8765    # abra http://localhost:8765
+cd docs && python3 -m http.server 8765    # abra http://localhost:8765
 node --test tests/unit.test.mjs          # testes de cálculo
 node tests/e2e.cjs http://localhost:8765/ ./screenshots   # teste completo no navegador
 ```
 
 ## Publicar (para abrir no iPhone)
-A pasta `app/` é um site estático: pode ser publicada gratuitamente no GitHub Pages, Cloudflare Pages ou Netlify. Precisa de **HTTPS** (todas essas oferecem) para o app ser instalável. O código publicado **não contém nenhum dado seu**, já que os dados ficam só no aparelho.
+A pasta `docs/` é um site estático: pode ser publicada gratuitamente no GitHub Pages, Cloudflare Pages ou Netlify. Precisa de **HTTPS** (todas essas oferecem) para o app ser instalável. O código publicado **não contém nenhum dado seu**, já que os dados ficam só no aparelho.
 
 ## Próximas etapas sugeridas
 1. Publicar o app (decisão sua: onde).

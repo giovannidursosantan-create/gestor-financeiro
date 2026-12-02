@@ -1,11 +1,11 @@
 // Testes dos cálculos financeiros (rodar com: node --test tests/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as C from '../app/js/core.js';
-import * as F from '../app/js/finance.js';
-import * as I from '../app/js/invest.js';
-import * as Imp from '../app/js/importer.js';
-import { analyze } from '../app/js/insights.js';
+import * as C from '../docs/js/core.js';
+import * as F from '../docs/js/finance.js';
+import * as I from '../docs/js/invest.js';
+import * as Imp from '../docs/js/importer.js';
+import { analyze } from '../docs/js/insights.js';
 
 async function fresh() { await C.replaceState(C.emptyState()); return C.state; }
 const mk = F.monthKey();
