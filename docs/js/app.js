@@ -10,12 +10,12 @@ import { buildDemo } from './demo.js';
 
 const ui = V.ui;
 const ROUTES = {
-  '': ['Início', V.dashboard], lancamentos: ['Lançamentos', V.lancamentos], entradas: ['Entradas e clientes', V.entradas], contas: ['Contas fixas', V.contas],
+  '': ['Início', V.dashboard], checkup: ['Meu dinheiro hoje', V.checkup], lancamentos: ['Lançamentos', V.lancamentos], entradas: ['Entradas e clientes', V.entradas], contas: ['Contas fixas', V.contas],
   cartoes: ['Cartões', V.cartoes], analise: ['Análise', V.analise], investir: ['Investir', V.investir], reserva: ['Reserva', V.reserva],
   dividir: ['Dividir meu dinheiro', V.dividir], metas: ['Metas 2027', V.metas], relatorios: ['Relatórios', V.relatorios], bancos: ['Conectar meus bancos', V.bancos],
   ajustes: ['Ajustes', V.ajustes], inicio: ['Cadastro inicial', () => V.inicio(ui.wizStep || 0)],
 };
-const MENU = [['', '🏠', 'Início'], ['lancamentos', '📋', 'Lançamentos'], ['entradas', '💼', 'Entradas e clientes'], ['contas', '📅', 'Contas fixas'], ['cartoes', '💳', 'Cartões'], ['analise', '🧠', 'Análise inteligente'], ['investir', '📈', 'Investir'], ['reserva', '🛟', 'Reserva de emergência'], ['dividir', '➗', 'Dividir meu dinheiro'], ['metas', '🎯', 'Metas até dez/2027'], ['relatorios', '📄', 'Relatórios'], ['bancos', '🏦', 'Conectar meus bancos'], ['ajustes', '⚙️', 'Ajustes']];
+const MENU = [['', '🏠', 'Início'], ['checkup', '🔎', 'Meu dinheiro hoje'], ['lancamentos', '📋', 'Lançamentos'], ['entradas', '💼', 'Entradas e clientes'], ['contas', '📅', 'Contas fixas'], ['cartoes', '💳', 'Cartões'], ['analise', '🧠', 'Análise inteligente'], ['investir', '📈', 'Investir'], ['reserva', '🛟', 'Reserva de emergência'], ['dividir', '➗', 'Dividir meu dinheiro'], ['metas', '🎯', 'Metas até dez/2027'], ['relatorios', '📄', 'Relatórios'], ['bancos', '🏦', 'Conectar meus bancos'], ['ajustes', '⚙️', 'Ajustes']];
 
 // ---------- Bloqueio ----------
 async function showLock() {
@@ -121,6 +121,7 @@ const actions = {
   'new-offer': () => Fm.offerForm(), 'edit-offer': (d) => Fm.offerForm(find('offers', d.id)),
   'new-goal': () => Fm.goalForm(), 'edit-goal': (d) => Fm.goalForm(find('goals', d.id)),
   'quick-goal-reserve': () => { C.upsert('goals', { name: 'Completar minha reserva de emergência', kind: 'reserva', deadline: '2027-12-31', scope: 'PF', active: true, investmentIds: [] }); Fm.changed(); },
+  'goto-offers': () => { ui.investTab = 'ofertas'; location.hash = '#/investir'; },
   'invest-tab': (d) => { ui.investTab = d.v; rerender(); },
   'ask-mode': (d) => { ui.ask = { ...(ui.ask || { scope: 'PF' }), mode: d.v }; rerender(); },
   'save-plan': () => { const p = ui.lastPlan; if (!p) return; C.state.plans.unshift({ date: F.today(), amount: p.amount, scope: p.scope, steps: p.steps.map((s) => ({ label: s.label, value: s.value })) }); C.audit('plans', `Proposta salva ${F.brl(p.amount)}`); toast('Proposta salva'); rerender(); },
@@ -161,6 +162,7 @@ const actions = {
     el.querySelector('form').onsubmit = async (e) => { e.preventDefault(); if (e.target.c.value.trim().toUpperCase() !== 'APAGAR') return toast('Confirmação incorreta', 'warn'); const demo = C.isDemo(); await C.deleteVault(demo ? 'demo' : 'real'); C.lock(); close(); showLock(); };
   }),
   wiz: (d) => { ui.wizStep = Number(d.v); rerender(); },
+  'skip-to-checkup': () => { C.state.setupDone = true; C.audit('profile', 'Cadastro inicial adiado: começou por Meu dinheiro hoje'); Fm.changed(); location.hash = '#/checkup'; },
 };
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]');
@@ -216,6 +218,19 @@ document.addEventListener('submit', async (e) => {
       p.riskProfile = f.riskProfile.value;
       ['conservador', 'intermediario', 'otimista'].forEach((k) => (p.scenarios[k] = Number(f[`sc_${k}`].value) || p.scenarios[k]));
       C.audit('profile', 'Parâmetros alterados'); Fm.changed(); toast('Parâmetros salvos'); break;
+    }
+    case 'balances': {
+      let changedN = 0;
+      for (const a of C.state.accounts.filter((x) => !x.archived)) {
+        const v = num(f[`bal_${a.id}`]?.value); if (v == null) continue;
+        const onlySetup = !C.state.transactions.some((t) => (t.accountId === a.id || t.toAccountId === a.id) && t.type !== 'adjust');
+        if (onlySetup) { C.state.transactions = C.state.transactions.filter((t) => !(t.type === 'adjust' && t.accountId === a.id)); a.initialBalance = v; a.initialDate = F.today(); }
+        else { const diff = F.round2(v - F.accountBalance(a)); if (diff) C.state.transactions.push({ id: C.uid(), type: 'adjust', amount: diff, accountId: a.id, date: F.today(), description: 'Ajuste de saldo', category: 'Ajuste de saldo', scope: a.scope, createdAt: new Date().toISOString() }); }
+        changedN++;
+      }
+      p.essentialMonthlyManual = num(f.essentialMonthlyManual.value);
+      if (f.essentialMonthlyPJ) p.essentialMonthlyPJ = num(f.essentialMonthlyPJ.value);
+      C.audit('accounts', `Saldos atualizados (${changedN} conta(s))`); Fm.changed(); toast('Saldos salvos'); break;
     }
     case 'budgets': { C.state.budgets = {}; for (const el of f.elements) if (el.name && num(el.value) > 0) C.state.budgets[el.name] = num(el.value); C.audit('budgets', 'Orçamentos alterados'); Fm.changed(); toast('Orçamentos salvos'); break; }
     case 'import': {

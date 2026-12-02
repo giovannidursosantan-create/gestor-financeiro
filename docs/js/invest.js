@@ -20,6 +20,7 @@ export function iofRate(days) { if (days >= 30) return 0; return IOF[Math.max(0,
 
 export const KINDS = {
   cdb_diaria: { label: 'CDB com liquidez diária', taxExemptPF: false, fgc: true, pf: true, pj: true, liquidity: 'Diária', risk: 'Baixo (crédito do banco emissor, coberto pelo FGC)', pros: ['Resgate a qualquer momento', 'Coberto pelo FGC', 'Ideal para reserva de emergência'], cons: ['IR regressivo (22,5% nos primeiros 6 meses)', 'IOF se resgatar antes de 30 dias', 'Costuma pagar menos que CDBs com prazo'] },
+  poupanca: { label: 'Poupança', taxExemptPF: true, fgc: true, pf: true, pj: true, liquidity: 'Diária (rende no aniversário mensal)', risk: 'Baixo (FGC)', pros: ['Isenta de IR para PF', 'Simples'], cons: ['Com Selic acima de 8,5%, rende 0,5% ao mês + TR — geralmente menos que um CDB de 100% do CDI', 'Só rende no dia do aniversário: sacar antes perde o mês'] },
   porquinho: { label: 'Meu Porquinho (Inter)', taxExemptPF: false, fgc: true, pf: true, pj: null, liquidity: 'Diária', risk: 'Baixo (é um CDB do Inter, coberto pelo FGC)', pros: ['Organiza dinheiro por objetivo dentro do app', 'Liquidez diária'], cons: ['Rentabilidade varia por modalidade — confirme no app', 'IR regressivo e IOF < 30 dias'], note: 'Fontes de 2025 citam modalidades com percentuais diferentes do CDI. Confirme o percentual atual no app antes de comparar.' },
   cdb_prazo: { label: 'CDB com vencimento', taxExemptPF: false, fgc: true, pf: true, pj: true, liquidity: 'No vencimento', risk: 'Baixo (FGC até o limite)', pros: ['Costuma pagar mais que o de liquidez diária', 'Bom para metas com data definida'], cons: ['Dinheiro preso até o vencimento', 'IR regressivo'] },
   lci: { label: 'LCI', taxExemptPF: true, fgc: true, pf: true, pj: true, liquidity: 'Após carência', risk: 'Baixo (FGC)', pros: ['Isenta de IR para pessoa física', 'Coberta pelo FGC'], cons: ['Carência mínima (regra atual: 6 meses para pós/prefixadas sem índice de preços; 36 meses se atrelada a IPCA)', 'Para CNPJ não há isenção de IR'] },
@@ -39,7 +40,11 @@ export function simulate({ amount, days, kind, rateType, rate, scope = 'PF', cdi
   ipca = (ipca ?? state?.profile.ipcaAnnual ?? 4.5) / 100;
   const du = Math.round(days * 252 / 365);
   let factor;
-  if (rateType === 'cdi') factor = Math.pow(1 + (Math.pow(1 + cdi, 1 / 252) - 1) * (rate / 100), du);
+  if (kind === 'poupanca' || rateType === 'poupanca') {
+    const selic = cdi + 0.001; const tr = (state?.profile.trMonthly ?? 0) / 100;
+    const monthly = selic > 0.085 ? 0.005 + tr : Math.pow(1 + selic * 0.7, 1 / 12) - 1 + tr;
+    factor = Math.pow(1 + monthly, Math.floor(days / 30.4));
+  } else if (rateType === 'cdi') factor = Math.pow(1 + (Math.pow(1 + cdi, 1 / 252) - 1) * (rate / 100), du);
   else if (rateType === 'pre') factor = Math.pow(1 + rate / 100, du / 252);
   else factor = Math.pow(1 + ipca, days / 365) * Math.pow(1 + rate / 100, du / 252);
   const gross = amount * factor;
@@ -210,3 +215,100 @@ export function distribute({ amount, scope = 'PF', mode = 'income', alreadyRegis
   if (rest > 0) take('Livre para gastar (lazer, desejos)', rest, 'livre', `${d.freePctOfSurplus}% do que sobrou depois das obrigações — gastar sem culpa faz parte de um plano sustentável.`);
   return { steps, amount, scope, mode };
 }
+
+// ---------- Check-up: o dinheiro está bem aplicado? ----------
+const MOVABLE = (inv) => inv.liquidity === 'diaria' || inv.kind === 'poupanca' || inv.kind === 'tesouro_selic' || inv.kind === 'porquinho' || inv.kind === 'cdb_diaria';
+function annualNetOf(inv) {
+  if (inv.kind !== 'poupanca' && (inv.rate == null || inv.rate === '')) return null;
+  const sim = simulate({ amount: Math.max(Number(inv.balance) || 0, 100), days: 365, kind: inv.kind, rateType: inv.kind === 'poupanca' ? 'poupanca' : inv.rateType || 'cdi', rate: Number(inv.rate) || 0, scope: inv.scope });
+  return sim.annualNet;
+}
+// Referência para dinheiro com resgate imediato: a melhor oferta de liquidez diária que o usuário cadastrou;
+// sem ofertas, um CDB de liquidez diária a 100% do CDI (patamar comum de mercado — confirme no app).
+export function liquidBenchmark(scope) {
+  const adv = productAdvice('reserva', scope, 1000);
+  if (adv.best && adv.best.sim.annualNet > 0) return { name: adv.best.offer.name, annualNet: adv.best.sim.annualNet, fromOffer: true };
+  const sim = simulate({ amount: 1000, days: 365, kind: 'cdb_diaria', rateType: 'cdi', rate: 100, scope });
+  return { name: 'CDB com liquidez diária pagando 100% do CDI', annualNet: sim.annualNet, fromOffer: false };
+}
+export function checkup() {
+  const out = { items: [], moves: [], notes: [], scopes: {} };
+  for (const scope of ['PF', 'PJ']) {
+    if (!F.accountsOf(scope).length && !F.investmentsOf(scope).length) { out.scopes[scope] = { bench: liquidBenchmark(scope), rs: F.reserveStatus(scope), cash: 0, idle: 0, needCash: 0, gainYear: 0 }; continue; }
+    const bench = liquidBenchmark(scope);
+    const invs = F.investmentsOf(scope);
+    const rs = F.reserveStatus(scope);
+    const sc = { bench, rs, invested: F.investedTotal(scope), cash: F.cashOf(scope), idle: 0, gainYear: 0 };
+    // 1) cada investimento
+    for (const inv of invs) {
+      const bal = Number(inv.balance) || 0;
+      const k = KINDS[inv.kind] || {};
+      const an = annualNetOf(inv);
+      const issues = [];
+      let lossYear = 0;
+      if (an == null) issues.push({ level: 'info', text: 'Informe a taxa (ex.: 100% do CDI) para eu avaliar este investimento.' });
+      else if (MOVABLE(inv)) {
+        lossYear = F.round2(bal * (bench.annualNet - an));
+        if (lossYear > Math.max(5, bal * 0.002)) issues.push({ level: 'alerta', text: `Rende ${pct(an)} ao ano líquido. ${bench.fromOffer ? bench.name : 'Um CDB de liquidez diária a 100% do CDI'} rende ${pct(bench.annualNet)}. Você deixa de ganhar cerca de ${F.brl(lossYear)} por ano.` });
+        else issues.push({ level: 'ok', text: `Bom rendimento para dinheiro com resgate imediato (${pct(an)} ao ano líquido).` });
+      } else {
+        const ref = simulate({ amount: 1000, days: inv.maturity ? Math.max(30, F.daysUntil(inv.maturity)) : 365, kind: 'cdb_prazo', rateType: 'cdi', rate: 100, scope }).annualNet;
+        if (an < ref - 0.002) issues.push({ level: 'atencao', text: `Rende ${pct(an)} ao ano líquido, abaixo de um CDB de 100% do CDI no mesmo prazo. ${inv.maturity ? `Quando vencer (${F.fmtDate(inv.maturity)}), não renove nessa taxa.` : ''}` });
+        else issues.push({ level: 'ok', text: `Taxa boa (${pct(an)} ao ano líquido)${inv.maturity ? `, vence em ${F.fmtDate(inv.maturity)}` : ''}.` });
+      }
+      if (inv.purpose === 'reserva' && !MOVABLE(inv)) issues.push({ level: 'atencao', text: 'Está marcado como reserva de emergência, mas não tem resgate imediato. Numa emergência você pode não conseguir sacar.' });
+      if (inv.kind && inv.kind.startsWith('fundo')) issues.push({ level: 'info', text: 'Fundos cobram taxa de administração e têm come-cotas. Informe a rentabilidade líquida que aparece no app para comparar de forma justa.' });
+      if (k.fgc && bal > FGC_LIMIT) issues.push({ level: 'alerta', text: `Valor acima do limite do FGC (${F.brl(FGC_LIMIT)} por instituição).` });
+      if (inv.appliedAt && F.daysUntil(inv.appliedAt) > -30) issues.push({ level: 'info', text: `Aplicado há menos de 30 dias: resgatar agora paga IOF. Espere até ${F.fmtDate(F.isoDate(new Date(new Date(inv.appliedAt + 'T00:00:00').getTime() + 30 * 864e5)))}.` });
+      out.items.push({ inv, scope, annualNet: an, lossYear, movable: MOVABLE(inv), issues });
+    }
+    // 2) dinheiro parado na conta
+    let needCash;
+    if (scope === 'PF') { const av = F.availability(); needCash = av.comm.total + av.buffer + av.remainingVar; }
+    else { const p = state.profile; needCash = F.commitments('PJ', 30).total + (p.proLabore || 0) + (Number(p.safetyBufferPJ) || 0); }
+    // nunca menos que 1 mês do custo essencial informado/calculado: é o dinheiro de viver o mês
+    const monthCost = F.essentialMonthly(scope).total || 0;
+    sc.needCash = F.round2(Math.max(needCash, monthCost));
+    sc.needBasis = needCash >= monthCost ? 'contas, faturas e gastos previstos dos próximos 30 dias' : '1 mês do seu custo essencial';
+    sc.idle = Math.max(0, F.round2(sc.cash - sc.needCash));
+    // 3) plano de realocação
+    const reserveLiquid = invs.filter((i) => i.purpose === 'reserva' && MOVABLE(i)).reduce((s, i) => s + (Number(i.balance) || 0), 0);
+    let reserveGap = rs.ideal > 0 ? Math.max(0, rs.ideal - reserveLiquid) : null;
+    // a) trocar investimentos de resgate imediato que rendem pouco
+    for (const it of out.items.filter((x) => x.scope === scope && x.movable && x.lossYear > Math.max(5, (Number(x.inv.balance) || 0) * 0.002))) {
+      const iofWait = it.inv.appliedAt && F.daysUntil(it.inv.appliedAt) > -30;
+      out.moves.push({ scope, from: it.inv.name, to: bench.name, amount: Number(it.inv.balance), gainYear: it.lossYear, why: 'Mesmo resgate imediato e mesma segurança (FGC/Tesouro), rendendo mais.', caution: iofWait ? 'Espere completar 30 dias da aplicação para não pagar IOF.' : it.inv.kind === 'poupanca' ? 'Na poupança, saque logo após o dia do aniversário para não perder o rendimento do mês.' : 'O IR é cobrado só sobre o que já rendeu — não é multa.' });
+      sc.gainYear += it.lossYear;
+    }
+    // b) dinheiro parado: completa a reserva primeiro, depois metas/longo prazo
+    if (sc.idle >= 50) {
+      const toRes = reserveGap == null ? sc.idle : Math.min(sc.idle, reserveGap);
+      if (toRes >= 50) { const g = F.round2(toRes * bench.annualNet); out.moves.push({ scope, from: `Parado na conta ${scope}`, to: `${bench.name} (reserva de emergência)`, amount: F.round2(toRes), gainYear: g, why: `A conta não rende. Já deixei ${F.brl(sc.needCash)} na conta (${sc.needBasis}).`, caution: reserveGap == null ? 'Informe quanto você gasta por mês para eu calcular o tamanho ideal da reserva.' : '' }); sc.gainYear += g; if (reserveGap != null) reserveGap -= toRes; }
+      const rest = F.round2(sc.idle - toRes);
+      if (rest >= 50) {
+        const adv = productAdvice('longo', scope, rest, '2027-12-31');
+        const an = adv.best ? adv.best.sim.annualNet : bench.annualNet;
+        const g = F.round2(rest * an);
+        out.moves.push({ scope, from: `Parado na conta ${scope}`, to: adv.best ? adv.best.offer.name : adv.generic, amount: rest, gainYear: g, why: 'Sua reserva já está coberta: este dinheiro pode buscar prazo maior e taxa maior.', caution: adv.best ? '' : 'Cadastre em Investir › Ofertas do Inter as taxas que você vê no app para eu indicar o produto exato.' });
+        sc.gainYear += g;
+      }
+    }
+    // c) reserva maior que o necessário parada em liquidez diária
+    if (rs.ideal > 0 && reserveLiquid > rs.ideal * 1.15) {
+      const excess = F.round2(reserveLiquid - rs.ideal);
+      const adv = productAdvice('longo', scope, excess, '2027-12-31');
+      if (adv.best && adv.best.sim.annualNet > bench.annualNet + 0.003) {
+        const g = F.round2(excess * (adv.best.sim.annualNet - bench.annualNet));
+        out.moves.push({ scope, from: 'Excesso da reserva de emergência', to: adv.best.offer.name, amount: excess, gainYear: g, why: `Sua reserva passa do ideal (${F.brl(rs.ideal)}). O excedente pode render mais com prazo.`, caution: 'Só mova se não for precisar desse valor antes do vencimento.' });
+        sc.gainYear += g;
+      } else out.notes.push(`${scope}: sua reserva (${F.brl(reserveLiquid)}) já passa do ideal (${F.brl(rs.ideal)}). Cadastre ofertas com prazo para eu comparar onde o excedente renderia mais.`);
+    }
+    if (reserveGap > 0 && !out.moves.some((m) => m.scope === scope && m.to.includes('reserva'))) out.notes.push(`${scope}: ainda faltam ${F.brl(reserveGap)} para a reserva de emergência ideal (${F.brl(rs.ideal)}). Use "Dividir meu dinheiro" quando entrar dinheiro.`);
+    if (rs.ideal === 0) out.notes.push(`${scope}: informe quanto ${scope === 'PF' ? 'você gasta' : 'a empresa gasta'} por mês com o essencial para eu calcular a reserva ideal.`);
+    sc.gainYear = F.round2(sc.gainYear);
+    out.scopes[scope] = sc;
+  }
+  out.gainYear = F.round2(out.moves.reduce((s, m) => s + m.gainYear, 0));
+  return out;
+}
+const pct = (v) => F.pct(v, 2);

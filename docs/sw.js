@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline. Não guarda dados financeiros
 // (esses ficam criptografados no IndexedDB); só os arquivos do aplicativo.
-const VERSION = 'gf-v1.0.0';
+const VERSION = 'gf-v1.1.0';
 const FILES = ['./', './index.html', './css/app.css', './manifest.webmanifest', './vendor/chart.umd.js',
   './js/app.js', './js/core.js', './js/finance.js', './js/invest.js', './js/insights.js', './js/importer.js', './js/ui.js', './js/forms.js', './js/views.js', './js/demo.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];

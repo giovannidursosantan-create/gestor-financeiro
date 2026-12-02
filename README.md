@@ -27,6 +27,7 @@ Meta: chegar a **dezembro de 2027** com uma realidade financeira muito melhor.
 | Área | Situação |
 |---|---|
 | Cadastro inicial (contas, renda, MEI/DAS, dízimo, gastos fixos, cartões, investimentos, metas) | ✅ |
+| **Meu dinheiro hoje**: informar saldo + investimentos e receber diagnóstico (o que rende mal, dinheiro parado) e plano de realocação com ganho estimado por ano | ✅ |
 | Painel com as 8 respostas ("quanto tenho, devo, posso gastar…"), indicadores e 5 gráficos | ✅ |
 | Entradas com cliente, origem, categoria; relatório por cliente e renda variável | ✅ |
 | Saídas com registro rápido (valor → categoria → salvar), PF/PJ, recorrente, cartão e parcelas | ✅ |

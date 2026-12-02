@@ -182,12 +182,12 @@ export function adjustBalanceForm(a) {
   const cur = F.accountBalance(a);
   openSheet(`Conferir saldo — ${a.name}`, `<form><p>Saldo calculado pelo sistema: <b>${F.brl(cur)}</b></p>
     <label>Saldo real no app do banco hoje<input name="real" inputmode="decimal" required></label>
-    <p class="muted small">Se houver diferença, o sistema cria um lançamento de ajuste (identificado como "Ajuste de saldo") para igualar os valores. O ideal é investigar a diferença: normalmente é um gasto não registrado.</p>
+    <p class="muted small">Se houver diferença, o sistema registra um "Ajuste de saldo" (não conta como receita nem gasto). Se você registra seus gastos, vale investigar a diferença: normalmente é um gasto esquecido.</p>
     <button class="btn primary block">Ajustar</button></form>`, (el, close) => {
     el.querySelector('form').onsubmit = (e) => {
       e.preventDefault(); const real = F.parseMoney(e.target.real.value); if (isNaN(real)) return;
       const diff = F.round2(real - cur); if (!diff) { close(); return toast('Saldo já confere ✔'); }
-      upsert('transactions', { type: diff > 0 ? 'in' : 'out', amount: Math.abs(diff), accountId: a.id, date: F.today(), category: diff > 0 ? 'Outras receitas' : 'Outros', description: 'Ajuste de saldo', adjustment: true, scope: a.scope, createdAt: new Date().toISOString() }, 'ajuste de saldo');
+      upsert('transactions', { type: 'adjust', amount: diff, accountId: a.id, date: F.today(), category: 'Ajuste de saldo', description: 'Ajuste de saldo', scope: a.scope, createdAt: new Date().toISOString() }, 'ajuste de saldo');
       close(); changed(); toast(`Ajuste de ${F.brl(diff)} registrado`);
     };
   });
@@ -292,6 +292,8 @@ export function investmentForm(inv) {
     <label>Taxa<input name="rate" inputmode="decimal" value="${esc(money(x.rate))}" placeholder="Ex.: 100"></label></div>
     <div class="grid2"><label>Liquidez<select name="liquidity">${opt('diaria', 'Diária', x.liquidity)}${opt('carencia', 'Após carência', x.liquidity)}${opt('vencimento', 'No vencimento', x.liquidity)}</select></label>
     <label>Vencimento<input type="date" name="maturity" value="${esc(x.maturity || '')}"></label></div>
+    <label>Aplicado em (opcional — para avisar sobre IOF nos primeiros 30 dias)<input type="date" name="appliedAt" value="${esc(x.appliedAt || '')}"></label>
+    <p class="muted small">Copie do app do Inter: o valor atual e a taxa (ex.: "100% do CDI" → indexador "% do CDI" e taxa 100). Na poupança, deixe a taxa em branco.</p>
     <label>Meta vinculada<select name="goalId">${opt('', 'Nenhuma', x.goalId)}${state.goals.map((g) => opt(g.id, g.name, x.goalId)).join('')}</select></label>
     <div class="row gap end">${inv ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary">Salvar</button></div></form>`, (el, close) => {
     const f = el.querySelector('form');
@@ -299,7 +301,7 @@ export function investmentForm(inv) {
     f.onsubmit = (e) => {
       e.preventDefault();
       const balance = F.round2(num(f, 'balance'));
-      const item = { ...(inv || { history: [] }), name: f.name.value.trim(), kind: f.kind.value, scope: f.scope.value, balance, purpose: f.purpose.value, rateType: f.rateType.value, rate: num(f, 'rate') || null, liquidity: f.liquidity.value, maturity: f.maturity.value || null, goalId: f.goalId.value || null, updatedAt: F.today() };
+      const item = { ...(inv || { history: [] }), name: f.name.value.trim(), kind: f.kind.value, scope: f.scope.value, balance, purpose: f.purpose.value, rateType: f.rateType.value, rate: num(f, 'rate') || null, liquidity: f.kind.value === 'poupanca' ? 'diaria' : f.liquidity.value, maturity: f.maturity.value || null, appliedAt: f.appliedAt.value || null, goalId: f.goalId.value || null, updatedAt: F.today() };
       item.history = [...(item.history || []), { date: F.today(), balance, note: inv ? 'edição' : 'cadastro' }];
       upsert('investments', item);
       if (item.goalId) { const g = byId('goals', item.goalId); if (g) { g.investmentIds = [...new Set([...(g.investmentIds || []), item.id])]; } }

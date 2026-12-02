@@ -17,7 +17,7 @@ const sec = (title, body, extra = '') => `<section class="card"><header class="c
 const scopeTabs = (cur, act = 'scope') => `<div class="seg">${['ALL', 'PF', 'PJ'].map((s) => `<button class="${cur === s ? 'on' : ''}" data-act="${act}" data-v="${s}">${s === 'ALL' ? 'Tudo' : s}</button>`).join('')}</div>`;
 const monthNav = () => `<div class="month-nav"><button class="icon-btn" data-act="month" data-v="-1" aria-label="Mês anterior">‹</button><span>${F.monthLabel(ui.month, true)}</span><button class="icon-btn" data-act="month" data-v="1" aria-label="Próximo mês">›</button></div>`;
 const insightItem = (i) => `<li class="ins ${i.level}"><span class="ins-ico">${LEVEL[i.level][0]}</span><div><b>${esc(i.title)}</b><p>${esc(i.text)}</p></div></li>`;
-const txLabel = (t) => ({ in: 'Entrada', out: 'Saída', transfer: 'Transferência', invest: 'Aplicação', redeem: 'Resgate', card_payment: 'Pagamento de fatura' }[t.type]);
+const txLabel = (t) => ({ in: 'Entrada', out: 'Saída', transfer: 'Transferência', invest: 'Aplicação', redeem: 'Resgate', card_payment: 'Pagamento de fatura', adjust: 'Ajuste de saldo' }[t.type]);
 
 // =====================================================================
 export function dashboard() {
@@ -55,10 +55,11 @@ export function dashboard() {
 
   return `
   ${noData ? `<section class="card hero-empty"><h2>Bem-vindo! Vamos montar seu painel.</h2><p>Comece pelo cadastro inicial: contas, renda, gastos fixos e metas.</p><a class="btn primary" href="#/inicio">Fazer cadastro inicial</a></section>` : ''}
+  ${!noData && !state.investments.length ? `<section class="card cta"><div><b>Quer saber se seu dinheiro está bem aplicado?</b><p class="small muted">Informe o saldo das contas e o que você tem investido. Eu mostro o que está rendendo pouco e para onde mover.</p></div><a class="btn primary" href="#/checkup">Começar</a></section>` : ''}
   <section class="hero">
     <div><span class="muted">Patrimônio ${SC[s].toLowerCase()}</span><h1 class="big">${F.brl(nw.total)}</h1>
     <span class="muted small">${delta != null ? `${delta >= 0 ? '▲' : '▼'} ${F.brl(Math.abs(delta))} desde o fim do mês passado` : 'Contas + investimentos − faturas de cartão em aberto'}</span></div>
-    <div class="hero-actions"><button class="btn in" data-act="new-in">+ Entrada</button><button class="btn out" data-act="new-out">+ Saída</button></div>
+    <div class="hero-actions"><a class="btn" href="#/checkup">🔎 Meu dinheiro hoje</a><button class="btn in" data-act="new-in">+ Entrada</button><button class="btn out" data-act="new-out">+ Saída</button></div>
   </section>
 
   <section class="card answers"><header class="card-h"><h3>Em resumo</h3></header>
@@ -121,7 +122,7 @@ export function lancamentos() {
   const accName = (id) => state.accounts.find((a) => a.id === id)?.name || '';
   const cardName = (id) => state.cards.find((c) => c.id === id)?.name || '';
   const row = (t) => {
-    const sign = t.type === 'in' || t.type === 'redeem' ? '+' : t.type === 'transfer' ? '⇄' : '−';
+    const sign = t.type === 'adjust' ? (t.amount >= 0 ? '+' : '') : t.type === 'in' || t.type === 'redeem' ? '+' : t.type === 'transfer' ? '⇄' : '−';
     const cls = t.type === 'in' ? 'pos' : t.type === 'out' ? 'neg' : '';
     const meta = [t.type === 'transfer' ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : t.cardId ? `${cardName(t.cardId)}${t.installments > 1 ? ` · ${t.installments}x de ${F.brl(t.amount / t.installments)}` : ''}` : accName(t.accountId), t.client, t.imported ? 'importado' : '', t.recurring ? 'recorrente' : ''].filter(Boolean).join(' · ');
     return `<li class="tx" data-act="edit-tx" data-id="${t.id}"><span class="tx-cat">${esc((t.category || txLabel(t)).slice(0, 2))}</span><div><b>${esc(t.description || txLabel(t))}</b><small>${esc(t.category || txLabel(t))} · ${esc(meta)} <span class="badge ${F.txScope(t)}">${F.txScope(t)}</span></small></div><span class="amt ${cls}">${sign} ${F.brl(t.amount)}</span></li>`;
@@ -535,7 +536,8 @@ export function inicio(step = 0) {
   const list = (items, render) => (items.length ? `<ul class="list">${items.map(render).join('')}</ul>` : '<p class="muted">Nada cadastrado ainda.</p>');
   let body = '';
   if (step === 0) body = `<form data-form="wiz0"><h2>Vamos organizar sua vida financeira</h2><p>Em poucos passos você informa sua situação atual. <b>Nenhum valor é inventado</b>: tudo que aparecer no sistema vem do que você cadastrar ou importar. Tudo pode ser alterado depois.</p>
-    <label>Como quer ser chamado?<input name="name" value="${esc(p.name)}" required></label>${btns('Começar', false)}</form>`;
+    <label>Como quer ser chamado?<input name="name" value="${esc(p.name)}" required></label>${btns('Começar', false)}</form>
+    <p class="small">Com pressa? <button type="button" class="btn sm" data-act="skip-to-checkup">Só quero informar saldo e investimentos agora</button></p>`;
   if (step === 1) body = `<form data-form="wizNext"><h2>Suas contas</h2><p>Cadastre suas contas do Inter com o saldo de hoje (veja no app). PF e PJ ficam separadas.</p>
     ${list(state.accounts.filter((a) => !a.archived), (a) => `<li><div><b>${esc(a.name)}</b><small>${esc(a.bank)} <span class="badge ${a.scope}">${a.scope}</span></small></div><b>${F.brl(a.initialBalance)}</b><button type="button" class="icon-btn" data-act="edit-account" data-id="${a.id}">✎</button></li>`)}
     <div class="row gap wrap">${state.accounts.some((a) => a.scope === 'PF') ? '' : '<button type="button" class="btn" data-act="quick-account" data-v="PF">+ Inter Pessoa Física</button>'}${state.accounts.some((a) => a.scope === 'PJ') ? '' : '<button type="button" class="btn" data-act="quick-account" data-v="PJ">+ Inter Empresas (PJ)</button>'}<button type="button" class="btn ghost" data-act="new-account">+ Outra conta</button></div>${btns()}</form>`;
@@ -558,4 +560,49 @@ export function inicio(step = 0) {
   if (step === 6) body = `<form data-form="wizDone"><h2>Metas até dezembro de 2027</h2>${list(state.goals, (g) => `<li><div><b>${esc(g.name)}</b><small>prazo ${F.fmtDate(g.deadline)}</small></div><b>${g.target ? F.brl(g.target) : ''}</b></li>`)}
     <div class="row gap wrap">${state.goals.some((g) => g.kind === 'reserva') ? '' : '<button type="button" class="btn" data-act="quick-goal-reserve">+ Completar minha reserva</button>'}<button type="button" class="btn" data-act="new-goal">+ Outra meta</button></div>${btns('Concluir', false)}</form>`;
   return `<section class="card wizard">${nav}${body}</section>`;
+}
+
+// =====================================================================
+export function checkup() {
+  const p = state.profile;
+  const accs = state.accounts.filter((a) => !a.archived);
+  const c = I.checkup();
+  const lvl = { alerta: '🔴', atencao: '🟠', info: 'ℹ️', ok: '🟢' };
+  const kindLabel = (i) => I.KINDS[i.kind]?.label || i.kind;
+  const rateLabel = (i) => i.kind === 'poupanca' ? 'regra da poupança' : i.rate ? (i.rateType === 'cdi' ? `${String(i.rate).replace('.', ',')}% do CDI` : i.rateType === 'pre' ? `${String(i.rate).replace('.', ',')}% a.a.` : `IPCA + ${String(i.rate).replace('.', ',')}%`) : '<span class="neg">taxa não informada</span>';
+  const liq = (i) => ({ diaria: 'resgate imediato', carencia: 'após carência', vencimento: i.maturity ? `vence ${F.fmtDate(i.maturity)}` : 'no vencimento' }[i.liquidity] || '');
+  const totalInv = F.investedTotal('ALL'), totalCash = F.cashOf('ALL');
+  const hasData = accs.length || state.investments.length;
+  return `<h2 class="page-title">Meu dinheiro hoje</h2>
+  <p class="muted small">Copie os valores do app do Inter. Em 2 minutos eu digo se seu dinheiro está bem aplicado e onde realocar. Nada é movimentado automaticamente.</p>
+
+  <section class="card"><header class="card-h"><h3>1. Saldo nas contas</h3></header>
+  ${accs.length ? `<form data-form="balances">
+    ${accs.map((a) => `<label>${esc(a.name)} <span class="badge ${a.scope}">${a.scope}</span><input name="bal_${a.id}" inputmode="decimal" placeholder="${F.brl(F.accountBalance(a))}"></label>`).join('')}
+    <label>Quanto você gasta por mês com o essencial? (aluguel, contas, comida, transporte)<input name="essentialMonthlyManual" inputmode="decimal" value="${p.essentialMonthlyManual ?? ''}" placeholder="${state.transactions.length ? 'vazio = calculo pelos seus lançamentos' : 'Ex.: 2.500'}"></label>
+    ${accs.some((a) => a.scope === 'PJ') ? `<label>Quanto a empresa gasta por mês? (DAS, softwares, etc.)<input name="essentialMonthlyPJ" inputmode="decimal" value="${p.essentialMonthlyPJ ?? ''}" placeholder="vazio = usa as contas fixas PJ"></label>` : ''}
+    <p class="muted small">Deixe em branco o saldo que não mudou. O valor cinza é o que o sistema calcula hoje.</p>
+    <button class="btn primary">Salvar saldos</button></form>` : ''}
+  <div class="row gap wrap">${accs.some((a) => a.scope === 'PF') ? '' : '<button class="btn" data-act="quick-account" data-v="PF">+ Conta Inter PF</button>'}${accs.some((a) => a.scope === 'PJ') ? '' : '<button class="btn" data-act="quick-account" data-v="PJ">+ Conta Inter Empresas</button>'}</div></section>
+
+  <section class="card"><header class="card-h"><h3>2. O que você tem investido</h3><button class="btn primary sm" data-act="new-investment">+ Adicionar</button></header>
+  ${state.investments.filter((i) => !i.archived).length ? `<ul class="list">${state.investments.filter((i) => !i.archived).map((i) => `<li data-act="edit-investment" data-id="${i.id}"><div><b>${esc(i.name)}</b><small>${esc(kindLabel(i))} · ${rateLabel(i)} · ${liq(i)} <span class="badge ${i.scope}">${i.scope}</span></small></div><b>${F.brl(i.balance)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhum investimento cadastrado. No app do Inter, abra <b>Investir</b> e cadastre aqui cada aplicação: CDB, Porquinho, LCI, Tesouro, poupança…</p>'}
+  </section>
+
+  ${hasData ? `<div class="kpis three">${kpi('Nas contas', F.brl(totalCash))}${kpi('Investido', F.brl(totalInv))}${kpi('Total', F.brl(totalCash + totalInv))}</div>` : ''}
+
+  ${hasData ? `<section class="card"><header class="card-h"><h3>3. Diagnóstico</h3></header>
+    ${c.items.length ? `<ul class="list">${c.items.map((it) => `<li><div><b>${esc(it.inv.name)}</b> <small>${F.brl(it.inv.balance)} · ${it.annualNet != null ? `${F.pct(it.annualNet, 2)} a.a. líquido` : ''}</small>${it.issues.map((x) => `<small>${lvl[x.level]} ${esc(x.text)}</small>`).join('')}</div></li>`).join('')}</ul>` : ''}
+    ${['PF', 'PJ'].filter((s) => accs.some((a) => a.scope === s)).map((s) => { const sc = c.scopes[s]; return `<p class="small">${sc.idle >= 50 ? '🔴' : '🟢'} <b>Conta ${s}:</b> ${F.brl(sc.cash)} na conta. Precisa ficar disponível ~${F.brl(sc.needCash)} (${sc.needBasis}${s === 'PJ' ? ', incluindo pró-labore' : ''}). ${sc.idle >= 50 ? `<b>${F.brl(sc.idle)} estão parados sem render.</b>` : 'Sem dinheiro parado relevante.'}</p>`; }).join('')}
+    ${['PF', 'PJ'].map((s) => { const r = c.scopes[s].rs; return r.ideal > 0 ? `<p class="small">🛟 <b>Reserva ${s}:</b> ${F.brl(r.current)} de ${F.brl(r.ideal)} ideais (${r.months} meses × ${F.brl(r.base.total)}).</p>` : ''; }).join('')}
+  </section>
+
+  <section class="card plan"><header class="card-h"><h3>4. Onde realocar</h3></header>
+    ${c.moves.length ? `<p>Fazendo as mudanças abaixo, você ganha cerca de <b class="pos">${F.brl(c.gainYear)} a mais por ano</b> (estimativa, CDI atual constante).</p>
+    <ol class="steps">${c.moves.map((m) => `<li><div class="step-h"><span>${esc(m.from)} → ${esc(m.to)}</span><b>${F.brl(m.amount)}</b></div><p class="small">${esc(m.why)} Ganho estimado: <b class="pos">+${F.brl(m.gainYear)}/ano</b> (${F.brl(m.gainYear / 12)}/mês).</p>${m.caution ? `<p class="small muted">⚠️ ${esc(m.caution)}</p>` : ''}</li>`).join('')}</ol>` : `<p>🟢 Pelo que você informou, não encontrei nada mal aplicado.${state.investments.some((i) => i.rate == null && i.kind !== 'poupanca') ? ' Mas há investimentos sem taxa informada: complete para eu avaliar.' : ''}</p>`}
+    ${c.notes.map((n) => `<p class="small muted">• ${esc(n)}</p>`).join('')}
+    ${!state.offers.length ? `<p class="small">💡 A referência usada é ${esc(c.scopes.PF.bench.name)}. Para eu indicar o <b>produto exato do Inter</b>, cadastre as taxas que aparecem no app em <a href="#/investir" data-act="goto-offers">Investir › Ofertas do Inter</a>.</p>` : ''}
+    <p class="muted small">Depois de mover no app do Inter, atualize aqui (toque no investimento para editar o valor). Nenhuma operação é feita por este sistema.</p>
+  </section>` : ''}
+  <p class="disclaimer">Cálculos educativos com IR, IOF e regras vigentes; CDI usado: ${String(p.cdiAnnual ?? I.MARKET_REF.cdiApprox).replace('.', ',')}% a.a. (ajuste em Ajustes). Não é recomendação de instituição autorizada.</p>`;
 }

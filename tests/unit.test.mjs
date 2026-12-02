@@ -165,3 +165,36 @@ test('Análise roda com e sem dados', async () => {
   assert.ok(Array.isArray(analyze('semana', 'PF').items));
   assert.ok(Array.isArray(analyze('trimestre', 'PJ').items));
 });
+
+test('Check-up: aponta investimento rendendo pouco, poupança e dinheiro parado', async () => {
+  const s = await fresh();
+  s.profile.cdiAnnual = 13.65;
+  s.profile.essentialMonthlyManual = 2000;
+  s.accounts.push({ id: 'pf', name: 'PF', scope: 'PF', initialBalance: 5000, initialDate: F.today() });
+  s.investments.push(
+    { id: 'a', name: 'Porquinho', kind: 'porquinho', scope: 'PF', balance: 3000, purpose: 'reserva', rateType: 'cdi', rate: 80, liquidity: 'diaria' },
+    { id: 'b', name: 'Poupança', kind: 'poupanca', scope: 'PF', balance: 2000, purpose: 'reserva', liquidity: 'diaria' },
+    { id: 'c', name: 'CDB 2028', kind: 'cdb_prazo', scope: 'PF', balance: 4000, purpose: 'longo', rateType: 'cdi', rate: 110, liquidity: 'vencimento', maturity: '2028-06-01' },
+    { id: 'd', name: 'Sem taxa', kind: 'cdb_diaria', scope: 'PF', balance: 100, purpose: 'reserva', liquidity: 'diaria' },
+  );
+  const c = I.checkup();
+  const by = (id) => c.items.find((i) => i.inv.id === id);
+  assert.ok(by('a').lossYear > 50, 'porquinho 80% perde para 100%');
+  assert.ok(by('b').lossYear > 0, 'poupança perde para CDB 100% com Selic alta');
+  assert.ok(by('c').issues.some((x) => x.level === 'ok'));
+  assert.ok(by('d').issues.some((x) => x.level === 'info'));
+  assert.equal(c.scopes.PF.rs.ideal, 12000);
+  assert.equal(c.scopes.PF.idle, 3000, 'saldo 5000 menos 1 mês de custo essencial (2000)');
+  assert.ok(c.moves.some((m) => m.from === 'Porquinho' && m.amount === 3000));
+  assert.ok(c.moves.some((m) => m.from.startsWith('Parado na conta')));
+  assert.ok(c.gainYear > 0);
+  // ajuste de saldo não vira receita
+  s.transactions.push({ id: 'adj', type: 'adjust', amount: -300, accountId: 'pf', date: F.today() });
+  assert.equal(F.accountBalance(s.accounts[0]), 4700);
+  assert.equal(F.monthSummary(F.monthKey(), 'PF').income, 0);
+  assert.equal(F.monthSummary(F.monthKey(), 'PF').expense, 0);
+});
+
+test('Leitura de valores no formato brasileiro', () => {
+  for (const [i, o] of [['3.000', 3000], ['1.234.567', 1234567], ['3.000,50', 3000.5], ['23,5', 23.5], ['R$ 1.500,00', 1500], ['100', 100], ['12.5', 12.5], ['-1.200', -1200]]) assert.equal(F.parseMoney(i), o, i);
+});

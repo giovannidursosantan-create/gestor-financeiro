@@ -132,6 +132,8 @@ input.amount.in { color: var(--in); }
 .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 6px 2px; }
 .big { font-size: 2.1rem; margin: 2px 0; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .hero-actions { display: flex; gap: 8px; }
+.cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-color: color-mix(in srgb, var(--primary) 45%, var(--line)); }
+.hero-actions { flex-wrap: wrap; }
 .hero-empty { text-align: center; display: grid; gap: 8px; justify-items: center; }
 .qa { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .qa li { background: var(--surface2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
@@ -205,3 +207,4 @@ details summary { cursor: pointer; color: var(--primary); font-weight: 600; font
   body { background: #fff; color: #000; }
   .card { box-shadow: none; border: 0; }
 }
+label > .badge { justify-self: start; }

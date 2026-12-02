@@ -24,6 +24,7 @@ export function parseMoney(s) {
   if (!s) return NaN;
   s = String(s).replace(/[R$\s]/g, '');
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // "3.000" = três mil
   return parseFloat(s);
 }
 
@@ -49,6 +50,7 @@ export function accountBalance(acc, upTo) {
       case 'transfer': if (t.accountId === acc.id) bal -= a; if (t.toAccountId === acc.id) bal += a; break;
       case 'invest': case 'card_payment': if (t.accountId === acc.id) bal -= a; break;
       case 'redeem': if (t.accountId === acc.id) bal += a; break;
+      case 'adjust': if (t.accountId === acc.id) bal += a; break; // ajuste de saldo (valor com sinal), não é receita nem despesa
     }
   }
   return round2(bal);
@@ -174,6 +176,8 @@ export const reserveTotal = (scope) => round2(investmentsOf(scope).filter((i) =>
 export function essentialMonthly(scope = 'PF') {
   // Base da reserva: contas fixas + média (até 3 meses) dos gastos essenciais variáveis.
   const fixed = monthlyFixed(scope);
+  const manual = scope === 'PF' ? Number(state.profile.essentialMonthlyManual) : Number(state.profile.essentialMonthlyPJ);
+  if (manual > 0) return { fixed, variable: Math.max(0, round2(manual - fixed)), total: round2(manual), basis: 'valor informado por você' };
   const start = firstDataMonth();
   let tot = 0, n = 0;
   for (let i = 1; i <= 3; i++) {
@@ -190,7 +194,7 @@ export function essentialMonthly(scope = 'PF') {
 }
 export function reserveStatus(scope = 'PF') {
   const months = scope === 'PF' ? state.profile.reserveMonthsPF : state.profile.reserveMonthsPJ;
-  const base = scope === 'PF' ? essentialMonthly('PF') : { total: monthlyFixed('PJ') + (state.profile.dasValue || 0) * (state.bills.some((b) => b.scope === 'PJ' && /das/i.test(b.name)) ? 0 : 1), basis: 'despesas fixas da empresa' };
+  const base = scope === 'PF' || Number(state.profile.essentialMonthlyPJ) > 0 ? essentialMonthly(scope) : { total: monthlyFixed('PJ') + (state.profile.dasValue || 0) * (state.bills.some((b) => b.scope === 'PJ' && /das/i.test(b.name)) ? 0 : 1), basis: 'despesas fixas da empresa' };
   const current = reserveTotal(scope);
   const ideal = round2(base.total * months);
   const missing = Math.max(0, round2(ideal - current));
