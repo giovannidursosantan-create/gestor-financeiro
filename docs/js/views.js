@@ -4,6 +4,7 @@ import * as F from './finance.js';
 import * as I from './invest.js';
 import { analyze } from './insights.js';
 import { esc, opt, chart, palette } from './ui.js';
+import * as H from './hud.js';
 
 export const ui = { scope: 'ALL', month: F.monthKey(), period: 'mes', investTab: 'perguntar', lancFilter: { type: '', cat: '', q: '' }, compare: null };
 export const mounts = [];
@@ -17,6 +18,7 @@ const sec = (title, body, extra = '') => `<section class="card"><header class="c
 const scopeTabs = (cur, act = 'scope') => `<div class="seg">${['ALL', 'PF', 'PJ'].map((s) => `<button class="${cur === s ? 'on' : ''}" data-act="${act}" data-v="${s}">${s === 'ALL' ? 'Tudo' : s}</button>`).join('')}</div>`;
 const monthNav = () => `<div class="month-nav"><button class="icon-btn" data-act="month" data-v="-1" aria-label="Mês anterior">‹</button><span>${F.monthLabel(ui.month, true)}</span><button class="icon-btn" data-act="month" data-v="1" aria-label="Próximo mês">›</button></div>`;
 const insightItem = (i) => `<li class="ins ${i.level}"><span class="ins-ico">${LEVEL[i.level][0]}</span><div><b>${esc(i.title)}</b><p>${esc(i.text)}</p></div></li>`;
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 const txLabel = (t) => ({ in: 'Entrada', out: 'Saída', transfer: 'Transferência', invest: 'Aplicação', redeem: 'Resgate', card_payment: 'Pagamento de fatura', adjust: 'Ajuste de saldo' }[t.type]);
 
 // =====================================================================
@@ -36,6 +38,17 @@ export function dashboard() {
   const debtsNow = F.round2(nw.debt + F.billsOfMonth(mk, s).filter((b) => !b.paid && !b.bill.cardId).reduce((a, b) => a + b.amount, 0));
   const advice = I.productAdvice('reserva', 'PF', Math.max(av.freeToInvest, 100));
   const noData = !state.accounts.length;
+  const hl = H.health();
+  ui.coreMetrics = [
+    { k: `Patrimônio · ${SC[s].toLowerCase()}`, v: F.brl(nw.total), s: delta != null ? `${delta >= 0 ? '▲' : '▼'} ${F.brl(Math.abs(delta))} desde o fim do mês passado` : 'Contas + investimentos − faturas de cartão em aberto' },
+    { k: 'Livre para gastar', v: F.brl(av.freeToSpend), s: 'Conta PF menos contas e faturas dos próximos 30 dias' },
+    { k: 'Livre para investir', v: F.brl(av.freeToInvest), s: 'Sobra após os gastos previstos até o fim do mês' },
+    { k: 'Saúde financeira', v: hl ? `${hl.score}/100` : '—', s: hl ? hl.parts.map(([n, , v]) => `${n} ${Math.round(v * 100)}%`).join(' · ') : 'Informe saldos para calcular' },
+  ];
+  let flowMk = mk, flowD = H.flowData(mk);
+  if (!(flowD.total > 0)) { const pd = H.flowData(F.addMonths(mk, -1)); if (pd.total > 0) { flowMk = F.addMonths(mk, -1); flowD = pd; } }
+  ui.topTip = ins[0] ? ins[0].title : '';
+  const cm = ui.coreMetrics[(ui.coreIdx || 0) % ui.coreMetrics.length];
 
   mounts.push(() => {
     const months = Array.from({ length: 6 }, (_, i) => F.addMonths(mk, i - 5));
@@ -56,11 +69,21 @@ export function dashboard() {
   return `
   ${noData ? `<section class="card hero-empty"><h2>Bem-vindo! Vamos montar seu painel.</h2><p>Comece pelo cadastro inicial: contas, renda, gastos fixos e metas.</p><a class="btn primary" href="#/inicio">Fazer cadastro inicial</a></section>` : ''}
   ${!noData && !state.investments.length ? `<section class="card cta"><div><b>Quer saber se seu dinheiro está bem aplicado?</b><p class="small muted">Informe o saldo das contas e o que você tem investido. Eu mostro o que está rendendo pouco e para onde mover.</p></div><a class="btn primary" href="#/checkup">Começar</a></section>` : ''}
-  <section class="hero">
-    <div><span class="muted">Patrimônio ${SC[s].toLowerCase()}</span><h1 class="big">${F.brl(nw.total)}</h1>
-    <span class="muted small">${delta != null ? `${delta >= 0 ? '▲' : '▼'} ${F.brl(Math.abs(delta))} desde o fim do mês passado` : 'Contas + investimentos − faturas de cartão em aberto'}</span></div>
-    <div class="hero-actions"><a class="btn" href="#/checkup">🔎 Meu dinheiro hoje</a><button class="btn in" data-act="new-in">+ Entrada</button><button class="btn out" data-act="new-out">+ Saída</button></div>
+  ${noData ? '' : `<section class="hud-hero">
+    <div class="hud-greet">${greet()}${state.profile.name ? `, <b>${esc(state.profile.name.split(' ')[0])}</b>` : ''} · sistema online</div>
+    ${H.core({ size: 236, mood: hl ? hl.mood : 'idle', progress: hl ? hl.score / 100 : null, label: hl ? `Saúde ${hl.score} · ${hl.word}` : 'Sem dados', act: 'core-tap' })}
+    <div class="hud-greet" id="core-k">${esc(cm.k)}</div>
+    <h1 class="hud-value" id="core-v">${cm.v}</h1>
+    <div class="hud-sub" id="core-s">${cm.s}</div>
+    <div class="hud-stats">
+      <div class="hud-stat"><span>Nas contas</span><b>${F.brl(nw.cash)}</b></div>
+      <div class="hud-stat"><span>Investido</span><b class="pos">${F.brl(nw.invested)}</b></div>
+      <div class="hud-stat"><span>Cartões</span><b class="neg">${F.brl(nw.debt)}</b></div>
+    </div>
+    <p class="muted small" style="margin:0">Toque no núcleo para trocar o indicador</p>
+    <div class="hero-actions"><a class="btn" href="#/checkup">🔎 Meu dinheiro hoje</a><button class="btn in" data-act="new-in">+ Entrada</button><button class="btn out" data-act="new-out">+ Saída</button><button class="btn ghost" data-act="speak">${H.icon('volume')} Ouvir resumo</button></div>
   </section>
+  ${sec('Fluxo do dinheiro · ' + F.monthLabel(flowMk, true), H.flow(flowD) + (flowMk !== mk ? '<p class="muted small">Este mês ainda não tem entradas, por isso mostro o mês passado.</p>' : '') + '<p class="muted small">A espessura e a velocidade de cada fluxo seguem os valores reais do mês. Transferências entre PF e PJ não contam como gasto.</p>')}`}
 
   <section class="card answers"><header class="card-h"><h3>Em resumo</h3></header>
     <ol class="qa">
@@ -343,7 +366,7 @@ export function reserva() {
     const adv = I.productAdvice('reserva', sc, Math.max(suggestMonthly, 100));
     const invs = F.investmentsOf(sc).filter((i) => i.purpose === 'reserva');
     return sec(sc === 'PF' ? '🛟 Reserva pessoal' : '🏢 Reserva da empresa', `
-      ${r.ideal > 0 ? bar(r.progress, r.progress < 0.34 ? 'warn' : '') : ''}
+      <div class="ring-row">${H.ring(r.ideal > 0 ? r.progress : 0, r.ideal > 0 ? F.pct(r.progress, 0) : '—', { size: 104, warn: r.ideal > 0 && r.progress < 0.34 })}<div><b>${r.ideal > 0 ? (r.missing > 0 ? `Faltam ${F.brl(r.missing)}` : 'Reserva completa ✔') : 'Informe seus gastos essenciais'}</b><p class="muted small">${r.coveredMonths != null ? `Cobre ${r.coveredMonths.toFixed(1)} de ${r.months} meses de despesas` : 'Defina a base em Meu dinheiro hoje'}</p></div></div>
       <div class="kpis two">${kpi('Valor atual', F.brl(r.current))}${kpi('Valor ideal', r.ideal ? F.brl(r.ideal) : '—', `${r.months} meses × ${F.brl(r.base.total)}`)}${kpi('Quanto falta', F.brl(r.missing), '', r.missing ? 'neg' : 'pos')}${kpi('Meses cobertos', r.coveredMonths != null ? r.coveredMonths.toFixed(1) : '—', `meta: ${r.months}`)}${kpi('Guardar por mês (meta em 12 meses)', F.brl(suggestMonthly))}${kpi('Previsão no ritmo atual', monthsTo ? `${monthsTo} meses` : r.missing === 0 && r.ideal ? 'Completa ✔' : '—', monthsTo ? `por volta de ${F.monthLabel(F.addMonths(F.monthKey(), monthsTo), true)}` : savings != null ? `sobra média: ${F.brl(savings)}/mês` : 'sem histórico')}</div>
       <p class="small">Base de cálculo: ${sc === 'PF' ? `despesas essenciais de ${F.brl(r.base.total)}/mês (contas fixas ${F.brl(r.base.fixed)} + essenciais variáveis ${F.brl(r.base.variable)}, ${esc(r.base.basis)})` : `despesas fixas da empresa (${F.brl(r.base.total)}/mês)`}.</p>
       ${sc === 'PF' ? '<p class="muted small">Para renda variável (prestador de serviço), o recomendado é de 6 a 12 meses de despesas essenciais. Ajuste em Ajustes › Reserva.</p>' : '<p class="muted small">A reserva da empresa fica no CNPJ e cobre meses fracos de faturamento (DAS, softwares, manutenção). Não misture com a reserva pessoal.</p>'}
@@ -402,7 +425,7 @@ export function metas() {
       return sec(`🎯 ${esc(g.name)}`, `${bar(g.target ? spent / g.target : 0, spent > g.target ? 'warn' : '')}<p>${esc(g.category)} neste mês: <b>${F.brl(spent)}</b> / limite ${F.brl(g.target)}</p><button class="btn sm ghost" data-act="edit-goal" data-id="${g.id}">Editar</button>`);
     }
     const st = I.goalStatus(g);
-    return sec(`🎯 ${esc(g.name)}`, `${bar(st.progress)}<p><b>${F.brl(st.current)}</b> de ${F.brl(st.target)} (${st.progress != null ? F.pct(st.progress, 0) : '—'}) · faltam ${F.brl(st.missing)} · prazo ${F.fmtDate(g.deadline)} (${st.months} meses)</p>
+    return sec(`🎯 ${esc(g.name)}`, `<div class="ring-row">${H.ring(st.progress, st.progress != null ? F.pct(st.progress, 0) : '—', { size: 96 })}<div><b>${F.brl(st.current)}</b><p class="muted small">de ${F.brl(st.target)}</p></div></div><p>Faltam ${F.brl(st.missing)} · prazo ${F.fmtDate(g.deadline)} (${st.months} meses)</p>
       <div class="kpis three">${kpi('Conservador', F.brl(st.need.conservador), 'por mês')}${kpi('Intermediário', F.brl(st.need.intermediario), 'por mês')}${kpi('Otimista', F.brl(st.need.otimista), 'por mês')}</div>
       <button class="btn sm ghost" data-act="edit-goal" data-id="${g.id}">Editar</button>`);
   };

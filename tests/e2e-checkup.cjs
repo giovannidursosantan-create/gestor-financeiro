@@ -22,7 +22,7 @@ const URL = process.argv[2] || 'http://localhost:8765/'; const OUT = process.arg
   console.log((await page.$eval('.plan', (e) => e.innerText)).slice(0, 900));
   // saldo atualizado depois
   await page.fill(`input[name^=bal_]`, '3.500'); await page.click('text=Salvar saldos'); await page.waitForTimeout(300);
-  await page.goto(URL + '#/'); await page.waitForTimeout(300);
+  await page.goto(URL + '#/'); await page.waitForTimeout(1600);
   console.log('Saldo PF no painel:', await page.$eval('.kpi .kpi-v', (e) => e.textContent));
   console.log('ERROS:', errors.length ? errors : 'nenhum'); await b.close();
 })().catch((e) => { console.error('FALHA', e); process.exit(1); });

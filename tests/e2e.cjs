@@ -33,7 +33,7 @@ const OUT = process.argv[3] || '/tmp/shots';
   await page.click('text=+ Completar minha reserva');
   await page.waitForTimeout(300);
   await page.click('text=Concluir');
-  await page.waitForSelector('.hero');
+  await page.waitForSelector('.hud-hero');
   // ---- gasto rápido (cronometrado) ----
   const t0 = Date.now();
   await page.click('.fab'); await page.click('text=− Saída / gasto');
@@ -58,14 +58,14 @@ const OUT = process.argv[3] || '/tmp/shots';
   // bloquear e desbloquear (persistência criptografada)
   await page.click('[data-act=lock]'); await page.waitForSelector('#unlock');
   await page.fill('input[name=pw]', 'errada'); await page.click('text=Entrar'); await page.waitForSelector('.err:not([hidden])');
-  await page.fill('input[name=pw]', 'senhaforte123'); await page.click('text=Entrar'); await page.waitForSelector('.hero');
-  const persisted = await page.$eval('.big', (e) => e.textContent);
+  await page.fill('input[name=pw]', 'senhaforte123'); await page.click('text=Entrar'); await page.waitForSelector('.hud-hero');
+  await page.waitForTimeout(1500); const persisted = await page.$eval('#core-v', (e) => e.textContent);
   console.log('Patrimônio após desbloquear:', persisted);
   // backup
   const [dl] = await Promise.all([page.waitForEvent('download').catch(() => null), (async () => { await page.goto(URL + '#/ajustes'); await page.click('text=Fazer backup'); await page.fill('.sheet input[name=pw]', 'bkp12345'); await page.click('.sheet >> text=Continuar'); })()]);
   console.log('Backup gerado:', dl ? await dl.suggestedFilename() : 'NÃO');
   // ---- Demo: todas as telas ----
-  await page.click('[data-act=lock]'); await page.waitForSelector('#demo'); await page.click('#demo'); await page.waitForSelector('.hero');
+  await page.click('[data-act=lock]'); await page.waitForSelector('#demo'); await page.click('#demo'); await page.waitForSelector('.hud-hero');
   for (const r of ['', 'lancamentos', 'entradas', 'contas', 'cartoes', 'analise', 'investir', 'reserva', 'dividir', 'metas', 'relatorios', 'bancos', 'ajustes']) {
     await page.goto(URL + '#/' + r); await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/demo-${r || 'inicio'}.png`, fullPage: true });
@@ -84,7 +84,7 @@ const OUT = process.argv[3] || '/tmp/shots';
   // Desktop claro
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
   const p2 = await ctx2.newPage(); p2.on('pageerror', (e) => errors.push('desk: ' + e.message));
-  await p2.goto(URL); await p2.click('#demo'); await p2.waitForSelector('.hero'); await p2.waitForTimeout(600);
+  await p2.goto(URL); await p2.click('#demo'); await p2.waitForSelector('.hud-hero'); await p2.waitForTimeout(600);
   await p2.screenshot({ path: `${OUT}/desktop-light.png`, fullPage: true });
   console.log('ERROS:', errors.length ? errors : 'nenhum');
   await browser.close();

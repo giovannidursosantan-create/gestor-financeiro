@@ -41,6 +41,7 @@ Meta: chegar a **dezembro de 2027** com uma realidade financeira muito melhor.
 | Relatório mensal com exportação (PDF pela impressão, HTML, CSV) | ✅ |
 | Importação de extratos OFX/CSV (conta e fatura), sem duplicar, detectando transferências entre suas contas | ✅ |
 | Senha, bloqueio automático, backup criptografado, histórico de alterações, modo escuro | ✅ |
+| Visual futurista (HUD): núcleo animado com nota de saúde financeira, números que giram, mapa animado do fluxo do dinheiro, anéis de progresso, resumo falado | ✅ |
 | Conexão automática com o Inter (PF e PJ) | ⏳ Depende de decisões suas, veja abaixo |
 
 ## Integração com o Banco Inter: o que existe de verdade

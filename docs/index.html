@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Meu Gestor Financeiro</title>
   <meta name="description" content="Gestor financeiro pessoal e empresarial (MEI) — privado, criptografado e offline.">
-  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#03060d">
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
@@ -20,7 +19,11 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div id="app"><main class="lock"><div class="lock-card"><div class="logo">◆</div><p>Carregando…</p></div></main></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="hudGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#34f5c5"/></linearGradient>
+    <linearGradient id="hudWarn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient>
+  </defs></svg>
+  <div id="app"><main class="lock"><div class="lock-card"><div class="core" data-mood="idle" style="--size:170px"><div class="orb"><i></i></div></div><span class="tag">Inicializando…</span></div></main></div>
   <noscript>Este aplicativo precisa de JavaScript.</noscript>
   <script src="vendor/chart.umd.js"></script>
   <script type="module" src="js/app.js"></script>

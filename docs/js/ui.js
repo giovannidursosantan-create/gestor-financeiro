@@ -87,5 +87,30 @@ export function chart(canvasId, config) {
     config.options.plugins.tooltip = { callbacks: { label: (c) => `${c.label}: ${money(c.parsed)}` } };
     config.options.interaction = { mode: 'nearest', intersect: true };
   }
+  // Estilo HUD: preenchimento em degradê, brilho nas linhas, barras arredondadas.
+  const fade = (color) => (ctx) => {
+    const a = ctx.chart.chartArea; if (!a) return color + '22';
+    const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+    g.addColorStop(0, color + '66'); g.addColorStop(1, color + '00'); return g;
+  };
+  (config.data.datasets || []).forEach((d) => {
+    const t = d.type || config.type;
+    if (t === 'line') {
+      Object.assign(d, { borderWidth: 2.5, pointRadius: d.pointRadius ?? 2.5, pointHoverRadius: 6, pointBackgroundColor: d.borderColor, pointBorderWidth: 0, tension: d.tension ?? 0.35 });
+      if (d.fill || config.data.datasets.length === 1) { d.fill = true; d.backgroundColor = fade(d.borderColor); }
+    } else if (t === 'bar') {
+      const c = d.backgroundColor;
+      Object.assign(d, { borderRadius: 6, borderSkipped: false, maxBarThickness: 26, backgroundColor: typeof c === 'string' ? c + 'cc' : c, hoverBackgroundColor: c, borderColor: c, borderWidth: { top: 1.5, right: 0, bottom: 0, left: 0 } });
+    } else if (t === 'doughnut') {
+      Object.assign(d, { borderWidth: 0, spacing: 3, borderRadius: 6, hoverOffset: 10 });
+    }
+  });
+  config.options.plugins.tooltip = Object.assign({ backgroundColor: 'rgba(3,10,20,.94)', borderColor: css('--primary'), borderWidth: 1, titleColor: css('--primary'), bodyColor: css('--text'), padding: 10, cornerRadius: 10, titleFont: { family: css('--mono'), weight: '600' } }, config.options.plugins.tooltip || {});
+  config.options.animation = { duration: 1100, easing: 'easeOutQuart' };
+  config.plugins = [...(config.plugins || []), {
+    id: 'hudGlow',
+    beforeDatasetDraw(ch, args) { const ds = ch.data.datasets[args.index]; const t = ds.type || ch.config.type; if (t !== 'line' && t !== 'doughnut') return; const c = ch.ctx; c.save(); c.shadowColor = typeof ds.borderColor === 'string' ? ds.borderColor : css('--primary'); c.shadowBlur = t === 'line' ? 12 : 8; },
+    afterDatasetDraw(ch, args) { const ds = ch.data.datasets[args.index]; const t = ds.type || ch.config.type; if (t === 'line' || t === 'doughnut') ch.ctx.restore(); },
+  }];
   charts.push(new Chart(el, config));
 }

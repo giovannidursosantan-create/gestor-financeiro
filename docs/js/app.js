@@ -7,6 +7,7 @@ import * as Fm from './forms.js';
 import * as Imp from './importer.js';
 import { $, $$, esc, toast, openSheet, closeAllSheets, confirmBox, promptPassword, download, shareOrDownload, destroyCharts } from './ui.js';
 import { buildDemo } from './demo.js';
+import * as H from './hud.js';
 
 const ui = V.ui;
 const ROUTES = {
@@ -15,15 +16,15 @@ const ROUTES = {
   dividir: ['Dividir meu dinheiro', V.dividir], metas: ['Metas 2027', V.metas], relatorios: ['Relatórios', V.relatorios], bancos: ['Conectar meus bancos', V.bancos],
   ajustes: ['Ajustes', V.ajustes], inicio: ['Cadastro inicial', () => V.inicio(ui.wizStep || 0)],
 };
-const MENU = [['', '🏠', 'Início'], ['checkup', '🔎', 'Meu dinheiro hoje'], ['lancamentos', '📋', 'Lançamentos'], ['entradas', '💼', 'Entradas e clientes'], ['contas', '📅', 'Contas fixas'], ['cartoes', '💳', 'Cartões'], ['analise', '🧠', 'Análise inteligente'], ['investir', '📈', 'Investir'], ['reserva', '🛟', 'Reserva de emergência'], ['dividir', '➗', 'Dividir meu dinheiro'], ['metas', '🎯', 'Metas até dez/2027'], ['relatorios', '📄', 'Relatórios'], ['bancos', '🏦', 'Conectar meus bancos'], ['ajustes', '⚙️', 'Ajustes']];
+const MENU = [['', 'home', 'Início'], ['checkup', 'scan', 'Meu dinheiro hoje'], ['lancamentos', 'list', 'Lançamentos'], ['entradas', 'briefcase', 'Entradas e clientes'], ['contas', 'calendar', 'Contas fixas'], ['cartoes', 'card', 'Cartões'], ['analise', 'spark', 'Análise inteligente'], ['investir', 'trend', 'Investir'], ['reserva', 'shield', 'Reserva de emergência'], ['dividir', 'split', 'Dividir meu dinheiro'], ['metas', 'target', 'Metas até dez/2027'], ['relatorios', 'file', 'Relatórios'], ['bancos', 'bank', 'Conectar meus bancos'], ['ajustes', 'gear', 'Ajustes']];
 
 // ---------- Bloqueio ----------
 async function showLock() {
-  destroyCharts(); closeAllSheets();
+  destroyCharts(); closeAllSheets(); H.stopAll();
   document.body.classList.add('locked');
   const exists = await C.vaultExists('real');
   $('#app').innerHTML = `<main class="lock">
-    <div class="lock-card"><div class="logo">◆</div><h1>Meu Gestor Financeiro</h1>
+    <div class="lock-card">${H.core({ size: 170, mood: 'idle' })}<span class="tag">Sistema financeiro · PF + PJ</span><h1>Meu Gestor Financeiro</h1>
     ${exists ? `<form id="unlock"><label>Senha<input type="password" name="pw" autocomplete="current-password" required autofocus></label><button class="btn primary block">Entrar</button><p class="err" hidden></p></form>`
     : `<form id="create"><p>Crie uma senha para proteger seus dados. Eles ficam <b>criptografados somente neste aparelho</b>.</p>
       <label>Nova senha (mínimo 8 caracteres)<input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
@@ -32,10 +33,11 @@ async function showLock() {
       <button class="btn primary block">Criar meu cofre</button><p class="err" hidden></p></form>`}
     <button class="btn ghost block" id="demo">Explorar com dados de demonstração</button>
     <p class="muted small">A demonstração usa dados fictícios, separados dos seus dados reais.</p></div></main>`;
+  H.mount($('#app'), { animate: false });
   const err = (m) => { const e = $('.err'); e.textContent = m; e.hidden = false; };
   $('#unlock')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Abrindo…';
-    try { await C.unlockVault(e.target.pw.value, 'real'); start(); } catch { err('Senha incorreta.'); b.disabled = false; b.textContent = 'Entrar'; }
+    try { await C.unlockVault(e.target.pw.value, 'real'); H.boot(); start(); } catch { err('Senha incorreta.'); b.disabled = false; b.textContent = 'Entrar'; }
   });
   $('#create')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
@@ -47,7 +49,7 @@ async function showLock() {
     if (await C.vaultExists('demo')) await C.deleteVault('demo');
     await C.createVault(DEMO_PW, 'demo');
     buildDemo(C.state); await C.persist();
-    location.hash = '#/'; start();
+    location.hash = '#/'; H.boot(); start();
   };
 }
 
@@ -68,10 +70,10 @@ function start() {
   F.updateSnapshot(); C.save();
   $('#app').innerHTML = `
   ${C.isDemo() ? '<div class="demo-banner">MODO DEMONSTRAÇÃO — dados fictícios, não são seus</div>' : ''}
-  <header class="top"><button class="icon-btn" data-act="menu" aria-label="Menu">☰</button><h1 id="title"></h1><button class="icon-btn" data-act="lock" aria-label="Bloquear">🔒</button></header>
-  <nav class="side" id="side">${MENU.map(([r, i, l]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${l}</a>`).join('')}</nav>
+  <header class="top"><button class="icon-btn" data-act="menu" aria-label="Menu">${H.icon('menu')}</button><h1 id="title"></h1><button class="icon-btn" data-act="lock" aria-label="Bloquear">${H.icon('lock')}</button></header>
+  <nav class="side" id="side"><div class="brand">${H.icon('hex')} Gestor // HUD</div>${MENU.map(([r, i, l]) => `<a href="#/${r}" data-r="${r}">${H.icon(i)}${l}</a>`).join('')}</nav>
   <main id="view" class="view"></main>
-  <nav class="tabbar"><a href="#/" data-r=""><span>🏠</span>Início</a><a href="#/lancamentos" data-r="lancamentos"><span>📋</span>Lançar</a><button class="fab" data-act="fab" aria-label="Adicionar">＋</button><a href="#/investir" data-r="investir"><span>📈</span>Investir</a><button data-act="menu"><span>☰</span>Mais</button></nav>`;
+  <nav class="tabbar"><a href="#/" data-r="">${H.icon('home')}Início</a><a href="#/lancamentos" data-r="lancamentos">${H.icon('list')}Lançar</a><button class="fab" data-act="fab" aria-label="Adicionar">${H.icon('plus')}</button><a href="#/investir" data-r="investir">${H.icon('trend')}Investir</a><button data-act="menu">${H.icon('menu')}Mais</button></nav>`;
   if (!C.state.setupDone && !C.isDemo() && !location.hash.startsWith('#/inicio')) location.hash = '#/inicio';
   render();
 }
@@ -87,6 +89,7 @@ function render() {
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === r));
   document.body.classList.remove('menu-open');
   V.mounts.forEach((m) => { try { m(); } catch (e) { console.error(e); } });
+  try { H.mount($('#view'), { animate: !render.keepScroll }); } catch (e) { console.error(e); }
   if (render.keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   render.keepScroll = false;
 }
@@ -99,6 +102,18 @@ const find = (col, id) => C.state[col].find((x) => x.id === id);
 const actions = {
   menu: () => document.body.classList.toggle('menu-open'),
   lock: doLock,
+  'core-tap': () => {
+    const ms = ui.coreMetrics; if (!ms) return;
+    ui.coreIdx = ((ui.coreIdx || 0) + 1) % ms.length; const m = ms[ui.coreIdx];
+    $('#core-k').textContent = m.k; $('#core-v').textContent = m.v; $('#core-s').textContent = m.s;
+    H.rollOne($('#core-v'));
+    navigator.vibrate?.(8);
+  },
+  speak: () => {
+    const nw = F.netWorth('ALL'), av = F.availability(), h = H.health();
+    const tip = ui.topTip || '';
+    if (!H.speakSummary({ name: (C.state.profile.name || '').split(' ')[0], netWorth: nw.total, freeToSpend: av.freeToSpend, freeToInvest: av.freeToInvest, h, tip })) toast('Seu navegador não tem leitura em voz alta', 'warn');
+  },
   fab: () => openSheet('Adicionar', `<div class="fab-menu"><button class="btn out big" data-act="new-out">− Saída / gasto</button><button class="btn in big" data-act="new-in">+ Entrada</button><button class="btn big" data-act="new-transfer">⇄ Transferência entre contas</button></div>`),
   'new-out': () => { closeAllSheets(); Fm.expenseForm(); },
   'new-out-card': (d) => { C.state.profile.lastOut = { ...(C.state.profile.lastOut || {}), method: 'Cartão de crédito', cardId: d.id }; Fm.expenseForm(); },
