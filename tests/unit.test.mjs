@@ -198,3 +198,23 @@ test('Check-up: aponta investimento rendendo pouco, poupança e dinheiro parado'
 test('Leitura de valores no formato brasileiro', () => {
   for (const [i, o] of [['3.000', 3000], ['1.234.567', 1234567], ['3.000,50', 3000.5], ['23,5', 23.5], ['R$ 1.500,00', 1500], ['100', 100], ['12.5', 12.5], ['-1.200', -1200]]) assert.equal(F.parseMoney(i), o, i);
 });
+
+test('minhas porcentagens: dízimo 10% + guardar 25%', async () => {
+  const s = await fresh();
+  s.profile.splitRules = [{ id: 'd', name: 'Dízimo', kind: 'dizimo', pct: 10 }, { id: 'g', name: 'Guardar', kind: 'guardar', pct: 25 }];
+  const r = F.splitAmount(2000);
+  assert.deepEqual(r.items.map((i) => i.value), [200, 500]);
+  assert.equal(r.rest, 1300); assert.equal(r.totalPct, 35);
+  const pj = C.upsert('accounts', { name: 'PJ', scope: 'PJ', initialBalance: 0, initialDate: F.today() });
+  const pf = C.upsert('accounts', { name: 'PF', scope: 'PF', initialBalance: 0, initialDate: F.today() });
+  C.upsert('transactions', { type: 'in', amount: 3000, date: F.today(), accountId: pj.id, category: 'Trabalhos de videomaker' });
+  C.upsert('transactions', { type: 'transfer', transferKind: 'retirada', amount: 2000, date: F.today(), accountId: pj.id, toAccountId: pf.id });
+  C.upsert('transactions', { type: 'out', amount: 300, date: F.today(), accountId: pf.id, category: 'Igreja e dízimo' });
+  C.upsert('transactions', { type: 'invest', amount: 400, date: F.today(), accountId: pf.id });
+  const p = F.splitProgress();
+  assert.equal(p.base, 3000); // retirada não conta duas vezes
+  assert.equal(p.rows[0].target, 300); assert.equal(p.rows[0].missing, 0);
+  assert.equal(p.rows[1].target, 750); assert.equal(p.rows[1].done, 400); assert.equal(p.rows[1].missing, 350);
+  delete s.profile.splitRules; s.profile.titheEnabled = true; s.profile.tithePct = 10;
+  assert.equal(F.splitRules()[0].pct, 10);
+});

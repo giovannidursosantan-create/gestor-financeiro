@@ -13,10 +13,13 @@ const ui = V.ui;
 const ROUTES = {
   '': ['Início', V.dashboard], checkup: ['Meu dinheiro hoje', V.checkup], lancamentos: ['Lançamentos', V.lancamentos], entradas: ['Entradas e clientes', V.entradas], contas: ['Contas fixas', V.contas],
   cartoes: ['Cartões', V.cartoes], analise: ['Análise', V.analise], investir: ['Investir', V.investir], reserva: ['Reserva', V.reserva],
-  dividir: ['Dividir meu dinheiro', V.dividir], metas: ['Metas 2027', V.metas], relatorios: ['Relatórios', V.relatorios], bancos: ['Conectar meus bancos', V.bancos],
+  dividir: ['Minhas porcentagens', V.dividir], metas: ['Metas 2027', V.metas], relatorios: ['Relatórios', V.relatorios], bancos: ['Conectar meus bancos', V.bancos],
   ajustes: ['Ajustes', V.ajustes], inicio: ['Cadastro inicial', () => V.inicio(ui.wizStep || 0)],
 };
-const MENU = [['', 'home', 'Início'], ['checkup', 'scan', 'Meu dinheiro hoje'], ['lancamentos', 'list', 'Lançamentos'], ['entradas', 'briefcase', 'Entradas e clientes'], ['contas', 'calendar', 'Contas fixas'], ['cartoes', 'card', 'Cartões'], ['analise', 'spark', 'Análise inteligente'], ['investir', 'trend', 'Investir'], ['reserva', 'shield', 'Reserva de emergência'], ['dividir', 'split', 'Dividir meu dinheiro'], ['metas', 'target', 'Metas até dez/2027'], ['relatorios', 'file', 'Relatórios'], ['bancos', 'bank', 'Conectar meus bancos'], ['ajustes', 'gear', 'Ajustes']];
+const MENU = [['#', 'Dia a dia'], ['', 'home', 'Início'], ['lancamentos', 'list', 'Lançamentos'], ['entradas', 'briefcase', 'Entradas e clientes'], ['contas', 'calendar', 'Contas fixas'], ['cartoes', 'card', 'Cartões'],
+  ['#', 'Planejar'], ['dividir', 'split', 'Minhas porcentagens'], ['checkup', 'scan', 'Meu dinheiro hoje'], ['investir', 'trend', 'Investir'], ['reserva', 'shield', 'Reserva de emergência'], ['metas', 'target', 'Metas até dez/2027'],
+  ['#', 'Entender'], ['analise', 'spark', 'Análise inteligente'], ['relatorios', 'file', 'Relatórios'],
+  ['#', 'Sistema'], ['bancos', 'bank', 'Conectar meus bancos'], ['ajustes', 'gear', 'Ajustes']];
 
 // ---------- Bloqueio ----------
 async function showLock() {
@@ -71,7 +74,7 @@ function start() {
   $('#app').innerHTML = `
   ${C.isDemo() ? '<div class="demo-banner">MODO DEMONSTRAÇÃO — dados fictícios, não são seus</div>' : ''}
   <header class="top"><button class="icon-btn" data-act="menu" aria-label="Menu">${H.icon('menu')}</button><h1 id="title"></h1><button class="icon-btn" data-act="lock" aria-label="Bloquear">${H.icon('lock')}</button></header>
-  <nav class="side" id="side"><div class="brand">${H.icon('hex')} Gestor // HUD</div>${MENU.map(([r, i, l]) => `<a href="#/${r}" data-r="${r}">${H.icon(i)}${l}</a>`).join('')}</nav>
+  <nav class="side" id="side"><div class="brand">${H.core({ size: 34, mood: "idle" })}<div><b>Meu Gestor</b><small>Financeiro · PF + PJ</small></div></div>${MENU.map(([r, i, l]) => r === '#' ? `<div class="nav-group">${i}</div>` : `<a href="#/${r}" data-r="${r}">${H.icon(i)}${l}</a>`).join('')}</nav>
   <main id="view" class="view"></main>
   <nav class="tabbar"><a href="#/" data-r="">${H.icon('home')}Início</a><a href="#/lancamentos" data-r="lancamentos">${H.icon('list')}Lançar</a><button class="fab" data-act="fab" aria-label="Adicionar">${H.icon('plus')}</button><a href="#/investir" data-r="investir">${H.icon('trend')}Investir</a><button data-act="menu">${H.icon('menu')}Mais</button></nav>`;
   if (!C.state.setupDone && !C.isDemo() && !location.hash.startsWith('#/inicio')) location.hash = '#/inicio';
@@ -105,6 +108,7 @@ const actions = {
   'core-tap': () => {
     const ms = ui.coreMetrics; if (!ms) return;
     ui.coreIdx = ((ui.coreIdx || 0) + 1) % ms.length; const m = ms[ui.coreIdx];
+    document.querySelectorAll('.hud-dots i').forEach((d, i) => d.classList.toggle('on', i === ui.coreIdx));
     $('#core-k').textContent = m.k; $('#core-v').textContent = m.v; $('#core-s').textContent = m.s;
     H.rollOne($('#core-v'));
     navigator.vibrate?.(8);
@@ -136,6 +140,9 @@ const actions = {
   'new-offer': () => Fm.offerForm(), 'edit-offer': (d) => Fm.offerForm(find('offers', d.id)),
   'new-goal': () => Fm.goalForm(), 'edit-goal': (d) => Fm.goalForm(find('goals', d.id)),
   'quick-goal-reserve': () => { C.upsert('goals', { name: 'Completar minha reserva de emergência', kind: 'reserva', deadline: '2027-12-31', scope: 'PF', active: true, investmentIds: [] }); Fm.changed(); },
+  'dash-chart': (d) => { ui.dashChart = d.v; rerender(); },
+  'split-add': () => { ui.splitDraft = readSplitDraft(); ui.splitDraft.push({ name: '', kind: 'outro', pct: 5 }); rerender(); },
+  'split-del': (d) => { ui.splitDraft = readSplitDraft(); ui.splitDraft.splice(Number(d.v), 1); rerender(); },
   'goto-offers': () => { ui.investTab = 'ofertas'; location.hash = '#/investir'; },
   'invest-tab': (d) => { ui.investTab = d.v; rerender(); },
   'ask-mode': (d) => { ui.ask = { ...(ui.ask || { scope: 'PF' }), mode: d.v }; rerender(); },
@@ -222,8 +229,19 @@ document.addEventListener('submit', async (e) => {
     case 'divide': { const amount = num(f.amount.value); if (!(amount > 0)) return; ui.divPlan = I.distribute({ amount, scope: f.scope.value, mode: 'income' }); ui.lastPlan = ui.divPlan; rerender(); break; }
     case 'dist-config': {
       const d = p.distribution; ['freePctOfSurplus', 'reservePct', 'goalsPct', 'longTermPct'].forEach((k) => (d[k] = Math.max(0, Math.min(100, Number(f[k].value) || 0))));
-      p.titheEnabled = f.titheEnabled.checked; p.tithePct = Number(f.tithePct.value) || 0;
-      C.audit('profile', 'Prioridades de distribuição alteradas'); Fm.changed(); toast('Prioridades salvas'); break;
+      C.audit('profile', 'Prioridades de distribuição alteradas'); Fm.changed(); toast('Pesos salvos'); break;
+    }
+    case 'split-rules': {
+      const rules = readSplitDraft().filter((r) => r.pct > 0);
+      const total = rules.reduce((a, r) => a + r.pct, 0);
+      if (total > 100) return toast('A soma passou de 100%. Ajuste as porcentagens.', 'warn');
+      p.splitRules = rules.map((r, i) => ({ id: C.uid(), name: r.name || F.SPLIT_KINDS[r.kind].label, kind: r.kind, pct: r.pct, order: i }));
+      p.splitBase = f.splitBase.value;
+      const t = p.splitRules.find((r) => r.kind === 'dizimo');
+      p.titheEnabled = !!t; if (t) p.tithePct = t.pct;
+      ui.splitDraft = null;
+      C.audit('profile', `Porcentagens: ${p.splitRules.map((r) => `${r.name} ${r.pct}%`).join(', ') || 'nenhuma'}`);
+      Fm.changed(); toast('Porcentagens salvas'); break;
     }
     case 'profile': {
       p.name = f.name.value.trim();
@@ -264,6 +282,7 @@ document.addEventListener('submit', async (e) => {
     case 'wiz2': {
       ['monthlyIncomeEstimate', 'proLabore', 'dasValue'].forEach((k) => (p[k] = num(f[k].value)));
       p.dasDueDay = Number(f.dasDueDay.value) || 20; p.titheEnabled = f.titheEnabled.checked; p.tithePct = Number(f.tithePct.value) || 10;
+      if (Array.isArray(p.splitRules)) { p.splitRules = p.splitRules.filter((r) => r.kind !== 'dizimo'); if (p.titheEnabled) p.splitRules.unshift({ id: C.uid(), name: 'Dízimo', kind: 'dizimo', pct: p.tithePct }); }
       const pj = C.state.accounts.find((a) => a.scope === 'PJ');
       if (f.createDas.checked && p.dasValue && pj && !C.state.bills.some((b) => /das/i.test(b.name))) C.upsert('bills', { name: 'DAS-MEI', amount: p.dasValue, dueDay: p.dasDueDay, frequency: 'mensal', startMonth: F.monthKey(), category: 'Impostos e MEI', accountId: pj.id, scope: 'PJ', active: true, paid: {} });
       ui.wizStep = 3; Fm.changed(); break;
@@ -272,6 +291,10 @@ document.addEventListener('submit', async (e) => {
     case 'wizDone': C.state.setupDone = true; C.audit('profile', 'Cadastro inicial concluído'); ui.wizStep = 0; Fm.changed(); location.hash = '#/'; toast('Tudo pronto! Este é seu painel.'); break;
   }
 });
+function readSplitDraft() {
+  const f = document.querySelector('[data-form="split-rules"]'); if (!f) return ui.splitDraft || [];
+  return (ui.splitDraft || []).map((_, k) => ({ name: f[`name_${k}`].value.trim(), kind: f[`kind_${k}`].value, pct: Math.max(0, Math.min(100, Number(String(f[`pct_${k}`].value).replace(',', '.')) || 0)) }));
+}
 async function readText(file) {
   const buf = await file.arrayBuffer();
   let text = new TextDecoder('utf-8').decode(buf);
@@ -287,9 +310,14 @@ function toCSV(list) {
   return '﻿' + [head.map(q).join(';'), ...rows].join('\n');
 }
 function offerDivide(t) {
-  setTimeout(() => openSheet('Dividir meu dinheiro?', `<p>Você registrou ${F.brl(t.amount)}. Quer ver uma proposta de como dividir esse valor?</p><div class="row gap end"><button class="btn ghost" data-close-x>Agora não</button><button class="btn primary" data-go>Ver proposta</button></div>`, (el, close) => {
+  const x = F.splitAmount(t.amount);
+  const body = x.items.length
+    ? `<p class="lead">Você recebeu <b>${F.brl(t.amount)}</b>. Separe assim:</p>${V.splitList(x)}<p class="muted small">Nada é transferido automaticamente. Quando separar no app do Inter, registre a aplicação em Investir para acompanhar.</p><div class="row gap end"><button class="btn ghost" data-plan>Plano detalhado</button><button class="btn primary" data-close-x>Entendi</button></div>`
+    : `<p class="lead">Você recebeu <b>${F.brl(t.amount)}</b>.</p><p>Quer separar uma porcentagem fixa de tudo que recebe (ex.: dízimo e guardar)? Configure uma vez e eu calculo sempre.</p><div class="row gap end"><button class="btn ghost" data-close-x>Agora não</button><button class="btn primary" data-cfg>Definir porcentagens</button></div>`;
+  setTimeout(() => openSheet('Quanto separar', body, (el, close) => {
     el.querySelector('[data-close-x]').onclick = close;
-    el.querySelector('[data-go]').onclick = () => { close(); ui.divPlan = I.distribute({ amount: Number(t.amount), scope: F.txScope(t), mode: 'income', alreadyRegistered: true }); ui.lastPlan = ui.divPlan; location.hash = '#/dividir'; rerender(); };
+    el.querySelector('[data-cfg]')?.addEventListener('click', () => { close(); location.hash = '#/dividir'; });
+    el.querySelector('[data-plan]')?.addEventListener('click', () => { close(); ui.divPlan = I.distribute({ amount: Number(t.amount), scope: F.txScope(t), mode: 'income', alreadyRegistered: true }); ui.lastPlan = ui.divPlan; location.hash = '#/dividir'; rerender(); });
   }), 350);
 }
 function connInfo(which) {

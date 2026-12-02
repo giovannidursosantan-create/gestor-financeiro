@@ -36,7 +36,8 @@ Meta: chegar a **dezembro de 2027** com uma realidade financeira muito melhor.
 | Análise inteligente semanal/mensal/trimestral com alertas baseados só nos seus dados | ✅ |
 | Estrategista de investimentos: perguntar ("recebi R$ X", "tenho R$ X"), ofertas do Inter, comparador, guia de produtos | ✅ |
 | Reserva de emergência PF e PJ separadas | ✅ |
-| Dividir meu dinheiro (obrigações primeiro, prioridades configuráveis) | ✅ |
+| **Minhas porcentagens**: separar sempre X% de tudo que recebe (ex.: dízimo 10%, guardar 25%), com aviso a cada entrada e acompanhamento no mês | ✅ |
+| Plano detalhado de divisão (obrigações primeiro, prioridades configuráveis) | ✅ |
 | Metas até dez/2027 com 3 cenários de projeção | ✅ |
 | Relatório mensal com exportação (PDF pela impressão, HTML, CSV) | ✅ |
 | Importação de extratos OFX/CSV (conta e fatura), sem duplicar, detectando transferências entre suas contas | ✅ |

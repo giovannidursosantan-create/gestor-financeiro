@@ -49,11 +49,15 @@ const OUT = process.argv[3] || '/tmp/shots';
   await page.click('.fab'); await page.click('.sheet >> text=+ Entrada');
   await page.fill('.sheet input[name=amount]', '2500'); await page.fill('.sheet input[name=client]', 'Cliente Real');
   await page.click('.sheet >> text=Salvar entrada');
-  await page.click('text=Ver proposta'); await page.waitForSelector('.plan');
+  await page.click('text=Definir porcentagens'); await page.waitForSelector('[data-form=split-rules]');
+  await page.click('text=Salvar minhas porcentagens'); await page.waitForSelector('text=Salvas');
+  await page.fill('#split-try', '2000'); await page.waitForTimeout(200);
+  console.log('Divisão de R$ 2.000:', (await page.$eval('#split-out', (e) => e.innerText)).replace(/\n+/g, ' | '));
+  await page.click('[data-act=divide-tx]'); await page.waitForSelector('.plan');
   await page.screenshot({ path: `${OUT}/real-dividir.png`, fullPage: true });
   await page.goto(URL + '#/'); await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/real-dashboard.png`, fullPage: true });
-  const kpis = await page.$$eval('.kpi', (els) => els.map((e) => e.innerText.replace(/\n/g, ' | ')));
+  const kpis = await page.$$eval('.statement li', (els) => els.map((e) => e.innerText.replace(/\n/g, ' | ')));
   console.log(kpis.slice(0, 6).join('\n'));
   // bloquear e desbloquear (persistência criptografada)
   await page.click('[data-act=lock]'); await page.waitForSelector('#unlock');

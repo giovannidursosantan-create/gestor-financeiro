@@ -174,7 +174,9 @@ export function distribute({ amount, scope = 'PF', mode = 'income', alreadyRegis
   }
 
   // ---------- PF ----------
-  if (mode === 'income' && p.titheEnabled && p.tithePct > 0) take('Dízimo', amount * p.tithePct / 100, 'dizimo', `${p.tithePct}% do valor recebido, conforme configurado.`);
+  if (mode === 'income') {
+    for (const r of F.splitRules()) if (Number(r.pct) > 0) take(r.kind === 'dizimo' ? `Dízimo (${r.pct}%)` : `${r.name} (${r.pct}%)`, amount * r.pct / 100, r.kind === 'guardar' ? 'reserva' : r.kind === 'investir' ? 'longo' : r.kind, `${r.pct}% de tudo que você recebe, conforme suas porcentagens.`, r.kind === 'guardar' ? { advice: productAdvice('reserva', 'PF', amount * r.pct / 100) } : {});
+  }
   const av = F.availability();
   const cashBefore = av.cashPF - (alreadyRegistered ? amount : 0);
   if (!coversCommitments) {

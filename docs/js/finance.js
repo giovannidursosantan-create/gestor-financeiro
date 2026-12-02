@@ -274,3 +274,40 @@ export function clientsReport(monthsBack = 12) {
 export function meiRevenueYear(year = new Date().getFullYear()) {
   return round2(state.transactions.filter((t) => t.type === 'in' && t.date.startsWith(String(year)) && txScope(t) === 'PJ').reduce((s, t) => s + Number(t.amount), 0));
 }
+
+// ---------- Minhas porcentagens (ex.: dízimo 10%, guardar 25%) ----------
+export const SPLIT_KINDS = {
+  dizimo: { label: 'Dízimo / oferta', track: 'Despesas na categoria "Igreja e dízimo"' },
+  guardar: { label: 'Guardar (reserva)', track: 'Aplicações registradas no mês' },
+  investir: { label: 'Investir', track: 'Aplicações registradas no mês' },
+  outro: { label: 'Outro', track: null },
+};
+export function splitRules() {
+  const p = state.profile;
+  if (Array.isArray(p.splitRules)) return p.splitRules;
+  return p.titheEnabled && p.tithePct > 0 ? [{ id: 'dizimo', name: 'Dízimo', kind: 'dizimo', pct: Number(p.tithePct) }] : [];
+}
+export function splitAmount(amount, rules = splitRules()) {
+  const a = Number(amount) || 0;
+  const items = rules.filter((r) => Number(r.pct) > 0).map((r) => ({ rule: r, value: round2(a * Number(r.pct) / 100) }));
+  const totalPct = round2(items.reduce((s, i) => s + Number(i.rule.pct), 0));
+  return { amount: a, items, totalPct, rest: round2(a - items.reduce((s, i) => s + i.value, 0)) };
+}
+// Base: o que chegou de fora (clientes etc.). Retirada PJ→PF não conta duas vezes.
+export function splitBase(mk = monthKey()) {
+  const base = state.profile.splitBase || 'ALL';
+  if (base === 'PF') return monthSummary(mk, 'PF').income;
+  return sum(incomeItems(mk, 'ALL').filter((i) => i.tx.type === 'in'));
+}
+export function splitProgress(mk = monthKey()) {
+  const base = splitBase(mk);
+  const tithe = sum(expenseItems(mk, 'ALL').filter((e) => e.category === 'Igreja e dízimo'));
+  let saved = round2(state.transactions.filter((t) => t.type === 'invest' && monthKey(t.date) === mk).reduce((s, t) => s + Number(t.amount), 0));
+  const rows = splitAmount(base).items.map(({ rule, value }) => {
+    let done = null;
+    if (rule.kind === 'dizimo') done = tithe;
+    else if (rule.kind === 'guardar' || rule.kind === 'investir') { done = Math.min(saved, value); saved = round2(saved - done); }
+    return { rule, target: value, done, missing: done == null ? null : round2(Math.max(0, value - done)) };
+  });
+  return { base, rows };
+}

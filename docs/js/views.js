@@ -14,7 +14,8 @@ const LEVEL = { alerta: ['🔴', 'Alerta'], atencao: ['🟠', 'Atenção'], dica
 const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><span class="kpi-l">${label}</span><strong class="kpi-v">${value}</strong>${sub ? `<span class="kpi-s">${sub}</span>` : ''}</div>`;
 const bar = (p, cls = '') => `<div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(100, (p || 0) * 100)).toFixed(1)}%"></span></div>`;
 const empty = (text, action = '') => `<div class="empty"><p>${text}</p>${action}</div>`;
-const sec = (title, body, extra = '') => `<section class="card"><header class="card-h"><h3>${title}</h3>${extra}</header>${body}</section>`;
+const clean = (t) => String(t).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+const sec = (title, body, extra = '') => `<section class="card"><header class="card-h"><h3>${clean(title)}</h3>${extra}</header>${body}</section>`;
 const scopeTabs = (cur, act = 'scope') => `<div class="seg">${['ALL', 'PF', 'PJ'].map((s) => `<button class="${cur === s ? 'on' : ''}" data-act="${act}" data-v="${s}">${s === 'ALL' ? 'Tudo' : s}</button>`).join('')}</div>`;
 const monthNav = () => `<div class="month-nav"><button class="icon-btn" data-act="month" data-v="-1" aria-label="Mês anterior">‹</button><span>${F.monthLabel(ui.month, true)}</span><button class="icon-btn" data-act="month" data-v="1" aria-label="Próximo mês">›</button></div>`;
 const insightItem = (i) => `<li class="ins ${i.level}"><span class="ins-ico">${LEVEL[i.level][0]}</span><div><b>${esc(i.title)}</b><p>${esc(i.text)}</p></div></li>`;
@@ -50,78 +51,96 @@ export function dashboard() {
   ui.topTip = ins[0] ? ins[0].title : '';
   const cm = ui.coreMetrics[(ui.coreIdx || 0) % ui.coreMetrics.length];
 
+  const dc = ui.dashChart || 'io';
+  const sp = F.splitProgress();
+  const CH = { io: 'Entradas × saídas', nw: 'Patrimônio', cat: 'Categorias', inv: 'Investimentos', cmp: 'Mês a mês' };
   mounts.push(() => {
-    const months = Array.from({ length: 6 }, (_, i) => F.addMonths(mk, i - 5));
-    const sums = months.map((m) => F.monthSummary(m, s));
     const pal = palette();
-    chart('ch-io', { type: 'bar', data: { labels: months.map((m) => F.monthLabel(m)), datasets: [{ label: 'Entradas', data: sums.map((x) => x.income), backgroundColor: pal[1], borderRadius: 4 }, { label: 'Saídas', data: sums.map((x) => x.expense), backgroundColor: pal[3], borderRadius: 4 }] } });
-    const series = F.netWorthSeries(12);
-    chart('ch-nw', { type: 'line', data: { labels: series.map((x) => F.monthLabel(x.mk)), datasets: [{ label: 'Patrimônio', data: series.map((x) => x.value), borderColor: pal[0], backgroundColor: pal[0] + '22', fill: true, tension: 0.3, pointRadius: 3 }] } });
-    const cats = Object.entries(sum.byCat).sort((a, b) => b[1] - a[1]);
-    if (cats.length) chart('ch-cat', { type: 'doughnut', data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((_, i) => pal[i % pal.length]), borderWidth: 0 }] }, options: { cutout: '62%', plugins: { legend: { position: 'right' } } } });
-    const invS = Object.keys(state.snapshots).sort().slice(-12);
-    chart('ch-inv', { type: 'line', data: { labels: invS.map((m) => F.monthLabel(m)), datasets: [{ label: 'Investido', data: invS.map((m) => state.snapshots[m].invested), borderColor: pal[1], tension: 0.3 }, { label: 'Reserva PF', data: invS.map((m) => state.snapshots[m].reserve), borderColor: pal[2], tension: 0.3 }] } });
-    const prev = F.monthSummary(F.addMonths(mk, -1), s);
-    const allCats = [...new Set([...Object.keys(sum.byCat), ...Object.keys(prev.byCat)])];
-    if (allCats.length) chart('ch-cmp', { type: 'bar', data: { labels: allCats, datasets: [{ label: F.monthLabel(F.addMonths(mk, -1)), data: allCats.map((c) => prev.byCat[c] || 0), backgroundColor: pal[5], borderRadius: 3 }, { label: F.monthLabel(mk), data: allCats.map((c) => sum.byCat[c] || 0), backgroundColor: pal[0], borderRadius: 3 }] }, options: { indexAxis: 'y', scales: { x: { ticks: { callback: (v) => 'R$ ' + v } }, y: { grid: { display: false } } } } });
+    if (dc === 'io') {
+      const months = Array.from({ length: 6 }, (_, i) => F.addMonths(mk, i - 5));
+      const sums = months.map((m) => F.monthSummary(m, s));
+      chart('ch-main', { type: 'bar', data: { labels: months.map((m) => F.monthLabel(m)), datasets: [{ label: 'Entradas', data: sums.map((x) => x.income), backgroundColor: pal[1] }, { label: 'Saídas', data: sums.map((x) => x.expense), backgroundColor: pal[3] }] } });
+    } else if (dc === 'nw') {
+      const series = F.netWorthSeries(12);
+      chart('ch-main', { type: 'line', data: { labels: series.map((x) => F.monthLabel(x.mk)), datasets: [{ label: 'Patrimônio', data: series.map((x) => x.value), borderColor: pal[0], fill: true }] } });
+    } else if (dc === 'cat') {
+      const cats = Object.entries(sum.byCat).sort((a, b) => b[1] - a[1]);
+      if (cats.length) chart('ch-main', { type: 'doughnut', data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((_, i) => pal[i % pal.length]) }] }, options: { cutout: '68%', plugins: { legend: { position: 'bottom' } } } });
+    } else if (dc === 'inv') {
+      const invS = Object.keys(state.snapshots).sort().slice(-12);
+      chart('ch-main', { type: 'line', data: { labels: invS.map((m) => F.monthLabel(m)), datasets: [{ label: 'Investido', data: invS.map((m) => state.snapshots[m].invested), borderColor: pal[1] }, { label: 'Reserva PF', data: invS.map((m) => state.snapshots[m].reserve), borderColor: pal[2] }] } });
+    } else {
+      const prev = F.monthSummary(F.addMonths(mk, -1), s);
+      const allCats = [...new Set([...Object.keys(sum.byCat), ...Object.keys(prev.byCat)])];
+      if (allCats.length) chart('ch-main', { type: 'bar', data: { labels: allCats, datasets: [{ label: F.monthLabel(F.addMonths(mk, -1)), data: allCats.map((c) => prev.byCat[c] || 0), backgroundColor: pal[5] }, { label: F.monthLabel(mk), data: allCats.map((c) => sum.byCat[c] || 0), backgroundColor: pal[0] }] }, options: { indexAxis: 'y', scales: { x: { ticks: { callback: (v) => 'R$ ' + v } }, y: { grid: { display: false } } } } });
+    }
   });
+  const row = (label, value, sub = '', cls = '') => `<li><div><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div><b class="${cls}">${value}</b></li>`;
+  const daysTxt = (d) => (F.daysUntil(d) < 0 ? `<span class="neg">atrasada ${-F.daysUntil(d)} dia(s)</span>` : F.daysUntil(d) === 0 ? '<span class="warn-c">vence hoje</span>' : `em ${F.daysUntil(d)} dia(s)`);
 
+  if (noData) return `<section class="card hero-empty">${H.core({ size: 180, mood: 'idle' })}<h2>Vamos montar seu painel</h2><p class="muted">Comece pelo cadastro inicial: contas, renda, gastos fixos e metas.</p><a class="btn primary big" href="#/inicio">Fazer cadastro inicial</a></section>`;
   return `
-  ${noData ? `<section class="card hero-empty"><h2>Bem-vindo! Vamos montar seu painel.</h2><p>Comece pelo cadastro inicial: contas, renda, gastos fixos e metas.</p><a class="btn primary" href="#/inicio">Fazer cadastro inicial</a></section>` : ''}
-  ${!noData && !state.investments.length ? `<section class="card cta"><div><b>Quer saber se seu dinheiro está bem aplicado?</b><p class="small muted">Informe o saldo das contas e o que você tem investido. Eu mostro o que está rendendo pouco e para onde mover.</p></div><a class="btn primary" href="#/checkup">Começar</a></section>` : ''}
-  ${noData ? '' : `<section class="hud-hero">
-    <div class="hud-greet">${greet()}${state.profile.name ? `, <b>${esc(state.profile.name.split(' ')[0])}</b>` : ''} · sistema online</div>
-    ${H.core({ size: 236, mood: hl ? hl.mood : 'idle', progress: hl ? hl.score / 100 : null, label: hl ? `Saúde ${hl.score} · ${hl.word}` : 'Sem dados', act: 'core-tap' })}
-    <div class="hud-greet" id="core-k">${esc(cm.k)}</div>
+  <section class="hud-hero">
+    <div class="hud-greet">${greet()}${state.profile.name ? `, <b>${esc(state.profile.name.split(' ')[0])}</b>` : ''}</div>
+    ${H.core({ size: 230, mood: hl ? hl.mood : 'idle', progress: hl ? hl.score / 100 : null, label: hl ? `Saúde ${hl.score}` : '', act: 'core-tap' })}
+    <div class="hud-k" id="core-k">${esc(cm.k)}</div>
     <h1 class="hud-value" id="core-v">${cm.v}</h1>
     <div class="hud-sub" id="core-s">${cm.s}</div>
-    <div class="hud-stats">
-      <div class="hud-stat"><span>Nas contas</span><b>${F.brl(nw.cash)}</b></div>
-      <div class="hud-stat"><span>Investido</span><b class="pos">${F.brl(nw.invested)}</b></div>
-      <div class="hud-stat"><span>Cartões</span><b class="neg">${F.brl(nw.debt)}</b></div>
-    </div>
-    <p class="muted small" style="margin:0">Toque no núcleo para trocar o indicador</p>
-    <div class="hero-actions"><a class="btn" href="#/checkup">🔎 Meu dinheiro hoje</a><button class="btn in" data-act="new-in">+ Entrada</button><button class="btn out" data-act="new-out">+ Saída</button><button class="btn ghost" data-act="speak">${H.icon('volume')} Ouvir resumo</button></div>
+    <div class="hud-dots">${ui.coreMetrics.map((_, i) => `<i class="${i === (ui.coreIdx || 0) % ui.coreMetrics.length ? 'on' : ''}"></i>`).join('')}</div>
   </section>
-  ${sec('Fluxo do dinheiro · ' + F.monthLabel(flowMk, true), H.flow(flowD) + (flowMk !== mk ? '<p class="muted small">Este mês ainda não tem entradas, por isso mostro o mês passado.</p>' : '') + '<p class="muted small">A espessura e a velocidade de cada fluxo seguem os valores reais do mês. Transferências entre PF e PJ não contam como gasto.</p>')}`}
-
-  <section class="card answers"><header class="card-h"><h3>Em resumo</h3></header>
-    <ol class="qa">
-      <li><span>1. Quanto dinheiro tenho</span><b>${F.brl(nw.cash + nw.invested)}</b><small>${F.brl(nw.cash)} em contas + ${F.brl(nw.invested)} investidos</small></li>
-      <li><span>2. Quanto devo</span><b class="neg">${F.brl(debtsNow)}</b><small>Faturas em aberto + contas do mês ainda não pagas</small></li>
-      <li><span>3. Quanto posso gastar</span><b class="${av.freeToSpend < 0 ? 'neg' : 'pos'}">${F.brl(av.freeToSpend)}</b><small>Saldo PF menos contas e faturas dos próximos 30 dias${av.buffer ? ' e colchão' : ''}</small></li>
-      <li><span>4. Quanto preciso guardar por mês</span><b>${goalsNeed ? F.brl(goalsNeed) : '—'}</b><small>${goalsNeed ? 'Para cumprir suas metas no prazo (cenário intermediário)' : '<a href="#/metas">Cadastre suas metas</a>'}</small></li>
-      <li><span>5. Quanto devo investir agora</span><b class="pos">${F.brl(av.freeToInvest)}</b><small>Sobra após compromissos e gastos previstos até o fim do mês</small></li>
-      <li><span>6. Onde faz sentido investir</span><b class="txt">${rs.missing > 0 ? 'Reserva de emergência' : 'Metas e longo prazo'}</b><small>${esc(advice.best ? advice.best.offer.name : advice.generic)}</small></li>
-      <li><span>7. Como estou evoluindo</span><b>${sum.savingsRate != null ? F.pct(sum.savingsRate) : '—'}</b><small>da renda guardada neste mês${delta != null ? ` · patrimônio ${delta >= 0 ? 'subiu' : 'caiu'} ${F.brl(Math.abs(delta))}` : ''}</small></li>
-      <li><span>8. O que preciso mudar</span><b class="txt">${ins[0] ? esc(ins[0].title) : 'Registrar mais dados'}</b><small><a href="#/analise">Ver análise completa</a></small></li>
-    </ol>
-  </section>
-
-  ${billsSoon.length || invSoon.length ? sec('⏰ Vencendo nos próximos 7 dias', `<ul class="list">${billsSoon.map((b) => `<li><div><b>${esc(b.bill.name)}</b><small>${F.fmtDate(b.due)} · ${F.daysUntil(b.due) < 0 ? `<span class="neg">atrasada ${-F.daysUntil(b.due)} dia(s)</span>` : F.daysUntil(b.due) === 0 ? 'vence hoje' : `em ${F.daysUntil(b.due)} dia(s)`}</small></div><span>${F.brl(b.amount)}</span><button class="btn sm" data-act="pay-bill" data-id="${b.bill.id}" data-mk="${b.due.slice(0, 7)}">Pagar</button></li>`).join('')}${invSoon.map((i) => `<li><div><b>Fatura ${esc(i.card.name)}</b><small>${F.fmtDate(i.due)}</small></div><span>${F.brl(i.total)}</span><a class="btn sm" href="#/cartoes">Ver</a></li>`).join('')}</ul>`) : ''}
-
-  <div class="kpis">
-    ${kpi('Saldo conta pessoal', F.brl(F.cashOf('PF')), 'Contas PF')}
-    ${kpi('Saldo conta empresa', F.brl(F.cashOf('PJ')), 'Contas PJ — não é dinheiro pessoal')}
-    ${kpi('Recebido no mês', F.brl(sum.income), SC[s], 'pos')}
-    ${kpi('Gasto no mês', F.brl(sum.expense), `${sum.ex.length} lançamentos`, 'neg')}
-    ${kpi('Gastos fixos', F.brl(sum.fixed), 'contas e recorrentes')}
-    ${kpi('Gastos variáveis', F.brl(sum.variable), 'dia a dia')}
-    ${kpi('Total investido', F.brl(F.investedTotal(s)), `aplicado no mês: ${F.brl(sum.investedMonth)}`)}
-    ${kpi('Total guardado (reserva)', F.brl(F.reserveTotal('PF') + (s !== 'PF' ? F.reserveTotal('PJ') : 0)), rs.coveredMonths != null ? `${rs.coveredMonths.toFixed(1)} meses cobertos` : '')}
-    ${kpi('Comprometido em cartões', F.brl(F.cardDebt(s)), 'todas as parcelas em aberto', 'neg')}
-    ${kpi('Livre para gastar', F.brl(av.freeToSpend), 'conta PF, próximos 30 dias', av.freeToSpend < 0 ? 'neg' : 'pos')}
-    ${kpi('Livre para investir', F.brl(av.freeToInvest), 'após gastos previstos', 'pos')}
-    ${kpi('Saldo do mês', F.brl(sum.balance), 'entradas − saídas', sum.balance < 0 ? 'neg' : 'pos')}
+  <div class="hero-actions">
+    <button class="btn in big" data-act="new-in">${H.icon('plus')} Recebi</button>
+    <button class="btn out big" data-act="new-out">${H.icon('minus')} Gastei</button>
   </div>
+  <div class="stat-strip">
+    <div><span>Nas contas</span><b>${F.brl(nw.cash)}</b></div>
+    <div><span>Investido</span><b class="pos">${F.brl(nw.invested)}</b></div>
+    <div><span>Cartões</span><b class="neg">${F.brl(nw.debt)}</b></div>
+  </div>
+  <div class="quick-links"><a href="#/checkup">${H.icon('scan')}<span>Meu dinheiro hoje</span></a><a href="#/dividir">${H.icon('split')}<span>Porcentagens</span></a><button data-act="speak">${H.icon('volume')}<span>Ouvir resumo</span></button></div>
+
+  ${!state.investments.length ? `<section class="card cta"><div><b>Seu dinheiro está bem aplicado?</b><p class="muted small">Informe saldo e investimentos. Eu mostro o que rende pouco e para onde mover.</p></div><a class="btn primary" href="#/checkup">Começar</a></section>` : ''}
+
+  <section class="card feature"><header class="card-h"><h3>Minhas porcentagens</h3><a class="small" href="#/dividir">Editar</a></header>
+  ${sp.rows.length ? `<p class="muted small">Recebido em ${F.monthLabel(mk, true).toLowerCase()}: <b class="txt-strong">${F.brl(sp.base)}</b></p><div class="ring-grid">${sp.rows.map((r) => `<div class="ring-cell">${H.ring(r.done == null || !r.target ? 0 : r.done / r.target, `${String(r.rule.pct).replace('.', ',')}%`, { size: 78, warn: r.missing > 0 })}<b>${esc(r.rule.name)}</b><span>${F.brl(r.target)}</span><span class="${r.missing > 0 ? 'neg' : 'pos'}">${!r.target ? 'aguardando entradas' : r.done == null ? '' : r.missing > 0 ? `falta ${F.brl(r.missing)}` : 'separado ✔'}</span></div>`).join('')}</div>`
+    : `<p>Defina quanto separar de tudo que você recebe, por exemplo <b>dízimo 10%</b> e <b>guardar 25%</b>.</p><a class="btn primary" href="#/dividir">Definir minhas porcentagens</a>`}
+  </section>
+
+  ${billsSoon.length || invSoon.length ? sec('Vencendo em 7 dias', `<ul class="list roomy">${billsSoon.map((b) => `<li><div><b>${esc(b.bill.name)}</b><small>${F.fmtDate(b.due)} · ${daysTxt(b.due)}</small></div><b>${F.brl(b.amount)}</b><button class="btn sm" data-act="pay-bill" data-id="${b.bill.id}" data-mk="${b.due.slice(0, 7)}">Pagar</button></li>`).join('')}${invSoon.map((i) => `<li><div><b>Fatura ${esc(i.card.name)}</b><small>${F.fmtDate(i.due)} · ${daysTxt(i.due)}</small></div><b>${F.brl(i.total)}</b><a class="btn sm" href="#/cartoes">Ver</a></li>`).join('')}</ul>`, '<span class="pill warn">Atenção</span>') : ''}
+
+  ${sec('Em resumo', `<ul class="statement">
+      ${row('Quanto dinheiro tenho', F.brl(nw.cash + nw.invested), `${F.brl(nw.cash)} em contas + ${F.brl(nw.invested)} investidos`)}
+      ${row('Quanto devo', F.brl(debtsNow), 'Faturas em aberto + contas do mês não pagas', 'neg')}
+      ${row('Quanto posso gastar', F.brl(av.freeToSpend), 'Conta PF menos contas dos próximos 30 dias', av.freeToSpend < 0 ? 'neg' : 'pos')}
+      ${row('Quanto guardar por mês', goalsNeed ? F.brl(goalsNeed) : '—', goalsNeed ? 'Para cumprir suas metas no prazo' : '<a href="#/metas">Cadastre suas metas</a>')}
+      ${row('Quanto investir agora', F.brl(av.freeToInvest), 'Sobra após gastos previstos do mês', 'pos')}
+      ${row('Onde investir', rs.missing > 0 ? 'Reserva' : 'Metas', esc(advice.best ? advice.best.offer.name : advice.generic), 'txt')}
+      ${row('Quanto guardei este mês', sum.savingsRate != null ? F.pct(sum.savingsRate) : '—', 'da renda do mês')}
+      ${row('O que mudar', ins[0] ? esc(ins[0].title) : 'Registrar mais dados', '<a href="#/analise">Ver análise completa</a>', 'txt')}
+    </ul>`)}
+
+  ${sec('Fluxo do dinheiro · ' + F.monthLabel(flowMk, true), H.flow(flowD) + (flowMk !== mk ? '<p class="muted small">Este mês ainda não tem entradas, por isso mostro o mês passado.</p>' : ''))}
+
   ${ins.length ? sec('Análise rápida', `<ul class="insights">${ins.slice(0, 3).map(insightItem).join('')}</ul><a class="link" href="#/analise">Ver todas as análises →</a>`) : ''}
-  <div class="grid-charts">
-    ${sec('Entradas × saídas', '<div class="chart"><canvas id="ch-io"></canvas></div>')}
-    ${sec('Evolução do patrimônio', '<div class="chart"><canvas id="ch-nw"></canvas></div><p class="muted small">Meses antes do primeiro registro mostram só o saldo em contas, reconstruído pelos lançamentos.</p>')}
-    ${sec('Gastos por categoria (mês)', Object.keys(sum.byCat).length ? '<div class="chart"><canvas id="ch-cat"></canvas></div>' : empty('Nenhum gasto neste mês ainda.'))}
-    ${sec('Evolução dos investimentos', Object.keys(state.snapshots).length ? '<div class="chart"><canvas id="ch-inv"></canvas></div>' : empty('Aparece a partir do primeiro mês registrado.'))}
-    ${sec('Comparação com o mês anterior', '<div class="chart tall"><canvas id="ch-cmp"></canvas></div>')}
-  </div>
+
+  <section class="card"><header class="card-h"><h3>Gráficos</h3></header>
+    <div class="tabs">${Object.entries(CH).map(([k, l]) => `<button class="${dc === k ? 'on' : ''}" data-act="dash-chart" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="chart tall"><canvas id="ch-main"></canvas></div>
+    ${dc === 'nw' ? '<p class="muted small">Meses antes do primeiro registro mostram só o saldo em contas.</p>' : ''}
+  </section>
+
+  <details class="card more"><summary>Todos os números do mês</summary><ul class="statement">
+    ${row('Saldo conta pessoal (PF)', F.brl(F.cashOf('PF')))}
+    ${row('Saldo conta empresa (PJ)', F.brl(F.cashOf('PJ')), 'Não é dinheiro pessoal')}
+    ${row('Recebido no mês', F.brl(sum.income), SC[s], 'pos')}
+    ${row('Gasto no mês', F.brl(sum.expense), `${sum.ex.length} lançamentos`, 'neg')}
+    ${row('Gastos fixos', F.brl(sum.fixed), 'contas e recorrentes')}
+    ${row('Gastos variáveis', F.brl(sum.variable), 'dia a dia')}
+    ${row('Total investido', F.brl(F.investedTotal(s)), `aplicado no mês: ${F.brl(sum.investedMonth)}`)}
+    ${row('Reserva', F.brl(F.reserveTotal('PF') + (s !== 'PF' ? F.reserveTotal('PJ') : 0)), rs.coveredMonths != null ? `${rs.coveredMonths.toFixed(1)} meses cobertos` : '')}
+    ${row('Comprometido em cartões', F.brl(F.cardDebt(s)), 'todas as parcelas em aberto', 'neg')}
+    ${row('Saldo do mês', F.brl(sum.balance), 'entradas − saídas', sum.balance < 0 ? 'neg' : 'pos')}
+  </ul></details>
   ${s !== 'PF' ? mei() : ''}`;
 }
 
@@ -382,21 +401,66 @@ export function dividir() {
   const p = state.profile, d = p.distribution;
   const recent = state.transactions.filter((t) => t.type === 'in').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
   const plan = ui.divPlan ? renderPlan(ui.divPlan) : '';
-  return `<h2 class="page-title">Dividir meu dinheiro</h2>
-  <section class="card"><p>Escolha uma entrada recente (ou informe um valor) e veja como dividir: primeiro as obrigações, depois reserva, metas e investimentos.</p>
-  ${recent.length ? `<ul class="list">${recent.map((t) => `<li><div><b>${esc(t.description)}</b><small>${F.fmtDate(t.date)} · ${esc(t.client || '')} <span class="badge ${F.txScope(t)}">${F.txScope(t)}</span></small></div><span>${F.brl(t.amount)}</span><button class="btn sm" data-act="divide-tx" data-id="${t.id}">Dividir</button></li>`).join('')}</ul>` : '<p class="muted">Nenhuma entrada registrada ainda.</p>'}
-  <form data-form="divide" class="row gap wrap end"><label>Outro valor<input name="amount" inputmode="decimal" placeholder="0,00"></label><label>Conta<select name="scope">${opt('PF', 'PF')}${opt('PJ', 'PJ')}</select></label><button class="btn primary">Dividir</button></form></section>
+  const saved = Array.isArray(p.splitRules);
+  // Se ainda não salvou, já começa com o que você pediu: dízimo 10% e guardar 25% (editável).
+  const draft = ui.splitDraft || (saved ? p.splitRules.map((r) => ({ ...r })) : [{ name: 'Dízimo', kind: 'dizimo', pct: p.tithePct || 10 }, { name: 'Guardar', kind: 'guardar', pct: 25 }]);
+  ui.splitDraft = draft;
+  const sp = F.splitAmount(1000, draft);
+  const colors = ['#fbbf24', '#2dd4bf', '#60a5fa', '#c084fc', '#fb7185', '#a3e635'];
+  const prog = F.splitProgress();
+  mounts.push(() => {
+    const inp = document.getElementById('split-try'); const out = document.getElementById('split-out');
+    if (!inp || !out) return;
+    const show = () => { const v = F.parseMoney(inp.value); out.innerHTML = splitList(F.splitAmount(v > 0 ? v : 0, F.splitRules()), colors); };
+    inp.addEventListener('input', show); show();
+  });
+  return `<header class="page-head"><h2 class="page-title">Minhas porcentagens</h2><p class="muted">Defina quanto separar de tudo que você recebe. A cada entrada, eu mostro o valor de cada parte.</p></header>
+
+  <section class="card"><header class="card-h"><h3>Minhas regras</h3>${saved ? '<span class="pill ok">Salvas</span>' : '<span class="pill warn">Ainda não salvas</span>'}</header>
+  <form data-form="split-rules" class="split-form">
+    <div class="split-stack" aria-hidden="true">${sp.items.map((i, k) => `<span style="flex:${i.rule.pct};background:${colors[k % colors.length]};color:${colors[k % colors.length]}"></span>`).join('')}<span style="flex:${Math.max(0, 100 - sp.totalPct)}" class="free"></span></div>
+    <div class="split-rows">${draft.map((r, k) => `<div class="split-row">
+      <i class="dot" style="background:${colors[k % colors.length]};color:${colors[k % colors.length]}"></i>
+      <input name="name_${k}" value="${esc(r.name)}" placeholder="Nome" aria-label="Nome">
+      <select name="kind_${k}" aria-label="Tipo">${Object.entries(F.SPLIT_KINDS).map(([v, x]) => opt(v, x.label, r.kind)).join('')}</select>
+      <label class="pct-in"><input name="pct_${k}" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${r.pct}" aria-label="Porcentagem"><span>%</span></label>
+      <button type="button" class="icon-btn" data-act="split-del" data-v="${k}" aria-label="Remover">✕</button></div>`).join('')}</div>
+    <button type="button" class="btn ghost" data-act="split-add">+ Adicionar porcentagem</button>
+    <div class="split-total"><span>Separando</span><b class="${sp.totalPct > 100 ? 'neg' : ''}">${String(sp.totalPct).replace('.', ',')}%</b><span>Fica livre para contas e gastos</span><b class="pos">${String(Math.max(0, 100 - sp.totalPct)).replace('.', ',')}%</b></div>
+    <label>Calcular as porcentagens sobre<select name="splitBase">${opt('ALL', 'Tudo que eu recebo (PF + PJ)', p.splitBase || 'ALL')}${opt('PF', 'Só o que entra na conta PF', p.splitBase)}</select></label>
+    <button class="btn primary big">Salvar minhas porcentagens</button>
+  </form></section>
+
+  <section class="card"><header class="card-h"><h3>Recebi um valor. Quanto separo?</h3></header>
+    <input id="split-try" class="amount in" inputmode="decimal" placeholder="0,00" aria-label="Valor recebido">
+    <div id="split-out"></div>
+  </section>
+
+  ${prog.rows.length ? `<section class="card"><header class="card-h"><h3>Este mês</h3><span class="muted small">Recebido: <b>${F.brl(prog.base)}</b></span></header>
+    <div class="ring-grid">${prog.rows.map((r, k) => `<div class="ring-cell">${H.ring(r.done == null || !r.target ? 0 : r.done / r.target, r.done == null ? `${String(r.rule.pct).replace('.', ',')}%` : F.pct(r.target ? Math.min(1, r.done / r.target) : 0, 0), { size: 84, warn: r.missing > 0 })}
+      <b>${esc(r.rule.name)} · ${String(r.rule.pct).replace('.', ',')}%</b><span>Meta: ${F.brl(r.target)}</span><span class="${r.missing > 0 ? 'neg' : 'pos'}">${!r.target ? 'aguardando entradas' : r.done == null ? 'sem acompanhamento' : r.missing > 0 ? `Falta ${F.brl(r.missing)}` : 'Separado ✔'}</span></div>`).join('')}</div>
+    <p class="muted small">Dízimo: conta os gastos na categoria "Igreja e dízimo". Guardar e investir: contam as aplicações registradas em Investir › Aplicar.</p></section>` : ''}
+
+  ${recent.length ? sec('Últimas entradas', `<ul class="list roomy">${recent.map((t) => { const x = F.splitAmount(t.amount); return `<li><div><b>${esc(t.description)}</b><small>${F.fmtDate(t.date)} · ${F.brl(t.amount)} <span class="badge ${F.txScope(t)}">${F.txScope(t)}</span></small>${x.items.length ? `<small>${x.items.map((i) => `${esc(i.rule.name)} ${F.brl(i.value)}`).join(' · ')} · livre ${F.brl(x.rest)}</small>` : ''}</div><button class="btn sm ghost" data-act="divide-tx" data-id="${t.id}">Plano</button></li>`; }).join('')}</ul>`) : ''}
+
   ${plan}
-  <section class="card"><header class="card-h"><h3>Minhas prioridades</h3></header><form data-form="dist-config">
-    <p class="small">Ordem fixa das obrigações: <b>1) Impostos/DAS (PJ) · 2) Dízimo (se ativado) · 3) Contas e faturas dos próximos 30 dias · 4) Pró-labore (PJ)</b>. Depois disso, o que sobra é dividido assim:</p>
+  <details class="card more"><summary>Plano detalhado (avançado)</summary>
+  <p class="muted small">Considera contas a pagar, DAS, pró-labore, reserva e metas para sugerir para onde vai o que sobra.</p>
+  <form data-form="divide" class="row gap wrap end"><label>Valor<input name="amount" inputmode="decimal" placeholder="0,00"></label><label>Conta<select name="scope">${opt('PF', 'PF')}${opt('PJ', 'PJ')}</select></label><button class="btn primary">Gerar plano</button></form>
+  <form data-form="dist-config">
+    <p class="small">Depois das obrigações, o que sobra é dividido assim:</p>
     <div class="grid2"><label>% livre para gastar (do que sobra)<input type="number" name="freePctOfSurplus" min="0" max="100" value="${d.freePctOfSurplus}"></label>
     <label>Peso: reserva de emergência<input type="number" name="reservePct" min="0" max="100" value="${d.reservePct}"></label>
     <label>Peso: metas<input type="number" name="goalsPct" min="0" max="100" value="${d.goalsPct}"></label>
     <label>Peso: longo prazo<input type="number" name="longTermPct" min="0" max="100" value="${d.longTermPct}"></label></div>
-    <div class="grid2"><label class="switch"><input type="checkbox" name="titheEnabled" ${p.titheEnabled ? 'checked' : ''}> Separar dízimo</label><label>% do dízimo<input type="number" name="tithePct" step="0.5" value="${p.tithePct}"></label></div>
-    <p class="muted small">Quando a reserva estiver completa, o peso dela passa automaticamente para metas e longo prazo.</p>
-    <button class="btn">Salvar prioridades</button></form></section>
-  ${state.plans.length ? sec('Histórico de propostas', `<ul class="list">${state.plans.slice(0, 15).map((pl) => `<li><div><b>${F.brl(pl.amount)} (${pl.scope})</b><small>${F.fmtDate(pl.date)} · ${pl.steps.map((s) => `${s.label}: ${F.brl(s.value)}`).join(' · ')}</small></div></li>`).join('')}</ul>`) : ''}`;
+    <button class="btn">Salvar pesos</button></form>
+  ${state.plans.length ? `<h4>Histórico de propostas</h4><ul class="list">${state.plans.slice(0, 15).map((pl) => `<li><div><b>${F.brl(pl.amount)} (${pl.scope})</b><small>${F.fmtDate(pl.date)} · ${pl.steps.map((s) => `${s.label}: ${F.brl(s.value)}`).join(' · ')}</small></div></li>`).join('')}</ul>` : ''}
+  </details>`;
+}
+export function splitList(x, colors = ['#fbbf24', '#2dd4bf', '#60a5fa', '#c084fc', '#fb7185', '#a3e635']) {
+  if (!x.items.length) return '<p class="muted">Salve suas porcentagens acima para ver a divisão.</p>';
+  return `<ul class="split-list">${x.items.map((i, k) => `<li><i class="dot" style="background:${colors[k % colors.length]};color:${colors[k % colors.length]}"></i><span>${esc(i.rule.name)} <small>${String(i.rule.pct).replace('.', ',')}%</small></span><b>${F.brl(i.value)}</b></li>`).join('')}
+    <li class="rest"><i class="dot"></i><span>Livre para contas e gastos</span><b>${F.brl(x.rest)}</b></li></ul>`;
 }
 
 // =====================================================================
