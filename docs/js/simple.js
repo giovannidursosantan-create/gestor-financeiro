@@ -29,33 +29,39 @@ function currentInvoice(c) {
 }
 
 // =====================================================================
+function movRow(t) {
+  if (t.type === 'out') return txRow(t);
+  const acc = state.accounts.find((a) => a.id === t.accountId);
+  return `<li class="tx mov-in" data-act="edit-tx" data-id="${t.id}"><span class="tx-ic">💰</span><div><b>${esc(t.description)}</b><small>Entrada · conta ${acc?.scope || ''}</small></div><b class="amt">+${F.brl(t.amount)}</b></li>`;
+}
 export function home() {
   if (!state.accounts.length) {
-    return `<section class="hud-hero">${H.core({ size: 190, mood: 'idle' })}<h2 style="margin-top:18px">Vamos começar</h2><p class="muted">Informe o saldo da sua conta. Depois é só lançar o que gastar.</p></section>
-    <button class="btn primary big" data-act="quick-account" data-v="PF">Informar minha conta</button>`;
+    return `<section class="hud-hero">${H.core({ size: 190, mood: 'idle' })}<h2 style="margin-top:18px">Vamos começar</h2><p class="muted">Diga quanto tem na sua conta. Depois é só lançar o que gastar e o que receber.</p></section>
+    <button class="btn primary big" data-act="quick-account" data-v="PF">Informar meu saldo</button>`;
   }
   const mk = F.monthKey(), today = F.today();
   const month = spentIn(`${mk}-01`, `${mk}-31`), day = spentIn(today, today);
   const monthTotal = total(month), dayTotal = total(day);
-  const dim = new Date().getDate();
+  const inMonth = total(state.transactions.filter((t) => t.type === 'in' && F.monthKey(t.date) === mk));
+  const accs = F.accountsOf('ALL');
   const cash = F.cashOf('ALL'), inv = F.investedTotal('ALL');
   const cards = F.cardsOf('ALL');
   const fatura = F.round2(cards.reduce((s, c) => s + currentInvoice(c).total, 0));
   const h = H.health();
+  const accTxt = accs.length > 1 ? accs.map((a) => `${a.scope} ${F.brl(F.accountBalance(a))}`).join(' · ') : `Conta ${accs[0].scope}`;
   ui.coreMetrics = [
-    { k: 'Gastei este mês', v: F.brl(monthTotal), s: `Hoje: ${F.brl(dayTotal)} · média de ${F.brl(monthTotal / dim)} por dia` },
-    { k: 'Saldo nas contas', v: F.brl(cash), s: 'Soma das suas contas (PF + PJ)' },
+    { k: 'Saldo na conta', v: F.brl(cash), s: accTxt },
+    { k: 'Gastei este mês', v: F.brl(monthTotal), s: `Hoje: ${F.brl(dayTotal)}` },
     { k: 'Fatura do cartão', v: F.brl(fatura), s: cards.length ? 'Fatura aberta agora' : 'Nenhum cartão cadastrado' },
     { k: 'Investido', v: F.brl(inv), s: 'Total aplicado' },
   ];
   const idx = (ui.coreIdx || 0) % ui.coreMetrics.length;
   const cm = ui.coreMetrics[idx];
-  const recent = state.transactions.filter((t) => t.type === 'out').sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''))).slice(0, 5);
+  const recent = state.transactions.filter((t) => t.type === 'out' || t.type === 'in').sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''))).slice(0, 6);
   const sp = Array.isArray(state.profile.splitRules) && state.profile.splitRules.length ? F.splitProgress() : null;
   return `
   <section class="hud-hero">
-    <div class="hud-greet">${greet()}${state.profile.name ? `, <b>${esc(state.profile.name.split(' ')[0])}</b>` : ''}</div>
-    ${H.core({ size: 190, mood: h ? h.mood : 'idle', progress: h ? h.score / 100 : null, act: 'core-tap' })}
+    ${H.core({ size: 160, mood: h ? h.mood : 'idle', progress: h ? h.score / 100 : null, act: 'core-tap' })}
     <div class="hud-k" id="core-k">${esc(cm.k)}</div>
     <h1 class="hud-value" id="core-v">${cm.v}</h1>
     <div class="hud-sub" id="core-s">${cm.s}</div>
@@ -67,17 +73,17 @@ export function home() {
     <button class="btn in big" data-act="new-in">${H.icon('plus')} Recebi</button>
   </div>
 
-  <div class="tiles">
-    <a class="tile" href="#/gastos"><span>Hoje</span><b>${F.brl(dayTotal)}</b></a>
-    <a class="tile" href="#/cartao"><span>Fatura</span><b class="neg">${F.brl(fatura)}</b></a>
-    <a class="tile" href="#/invest"><span>Investido</span><b class="pos">${F.brl(inv)}</b></a>
+  <div class="inout">
+    <div><span>Entrou este mês</span><b class="pos">+${F.brl(inMonth)}</b></div>
+    <div><span>Saiu este mês</span><b class="neg">−${F.brl(monthTotal)}</b></div>
   </div>
 
-  ${card('Últimos gastos', recent.length ? `<ul class="txs">${recent.map(txRow).join('')}</ul><a class="link" href="#/gastos">Ver todos →</a>` : '<p class="muted">Nenhum gasto ainda. Toque em <b>Gastei</b> sempre que gastar algo.</p>')}
+  ${card('Últimas movimentações', recent.length ? `<ul class="txs">${recent.map(movRow).join('')}</ul><a class="link" href="#/gastos">Ver todos os gastos →</a>` : '<p class="muted">Nada lançado ainda. Use <b>Gastei</b> e <b>Recebi</b> aqui em cima.</p>')}
 
   ${sp ? card('Minhas porcentagens', `<div class="mini-split">${sp.rows.map((r) => `<div><span>${esc(r.rule.name)} ${String(r.rule.pct).replace('.', ',')}%</span><b>${F.brl(r.target)}</b><small class="${r.missing > 0 ? 'neg' : 'pos'}">${!r.target ? 'sem entradas' : r.done == null ? '' : r.missing > 0 ? `falta ${F.brl(r.missing)}` : 'separado ✔'}</small></div>`).join('')}</div>`, '<a class="small" href="#/dividir">Editar</a>') : ''}
 
-  <a class="ghost-link" href="#/painel">Ver painel completo e gráficos →</a>`;
+  ${accs.length < 2 ? `<button class="btn ghost block" data-act="quick-account" data-v="${accs[0].scope === 'PF' ? 'PJ' : 'PF'}">+ Adicionar conta ${accs[0].scope === 'PF' ? 'da empresa (PJ)' : 'pessoal (PF)'}</button>` : ''}
+  <a class="ghost-link" href="#/painel">Painel completo e gráficos →</a>`;
 }
 
 // =====================================================================

@@ -5,6 +5,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const opt = (value, label, sel) => `<option value="${esc(value)}" ${String(sel) === String(value) ? 'selected' : ''}>${esc(label ?? value)}</option>`;
 
 export function toast(msg, kind = 'ok') {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
   const t = document.createElement('div');
   t.className = `toast ${kind}`; t.textContent = msg;
   document.body.appendChild(t);

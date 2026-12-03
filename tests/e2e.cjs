@@ -51,7 +51,7 @@ const OUT = process.argv[3] || '/tmp/shots';
   await page.goto(URL + '#/'); await page.waitForTimeout(300); await page.click('.hero-actions [data-act=new-in]');
   await page.fill('.sheet input[name=amount]', '2500'); await page.fill('.sheet input[name=client]', 'Cliente Real');
   await page.click('.sheet >> text=Salvar entrada');
-  await page.click('text=Definir porcentagens'); await page.waitForSelector('[data-form=split-rules]');
+  await page.waitForTimeout(400); await page.goto(URL + '#/dividir'); await page.waitForSelector('[data-form=split-rules]');
   await page.click('text=Salvar minhas porcentagens'); await page.waitForSelector('text=Salvas');
   await page.fill('#split-try', '2000'); await page.waitForTimeout(200);
   console.log('Divisão de R$ 2.000:', (await page.$eval('#split-out', (e) => e.innerText)).replace(/\n+/g, ' | '));

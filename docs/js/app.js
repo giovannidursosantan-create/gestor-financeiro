@@ -96,7 +96,7 @@ function render() {
   render.keepScroll = false;
 }
 const rerender = () => { render.keepScroll = true; render(); };
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { closeAllSheets(); render(); });
 window.addEventListener('data-changed', rerender);
 
 // ---------- Ações (cliques) ----------
@@ -312,6 +312,8 @@ function toCSV(list) {
   return '﻿' + [head.map(q).join(';'), ...rows].join('\n');
 }
 function offerDivide(t) {
+  // Só mostra a divisão se você já salvou suas porcentagens; senão, não interrompe.
+  if (!Array.isArray(C.state.profile.splitRules) || !C.state.profile.splitRules.length) return;
   const x = F.splitAmount(t.amount);
   const body = x.items.length
     ? `<p class="lead">Você recebeu <b>${F.brl(t.amount)}</b>. Separe assim:</p>${V.splitList(x)}<p class="muted small">Nada é transferido automaticamente. Quando separar no app do Inter, registre a aplicação em Investir para acompanhar.</p><div class="row gap end"><button class="btn ghost" data-plan>Plano detalhado</button><button class="btn primary" data-close-x>Entendi</button></div>`

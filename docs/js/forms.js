@@ -53,7 +53,7 @@ export function expenseForm(tx) {
       <label class="if-debit">Saiu de qual conta<select name="accountId">${accOpts(t.accountId)}</select></label>
       <label class="switch"><input type="checkbox" name="recurring" ${t.recurring ? 'checked' : ''}> Repete todo mês</label>
     </details>
-    <div class="row gap">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary big">Salvar gasto</button></div>
+    <div class="row gap sticky-save">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary big">Salvar gasto</button></div>
   </form>`;
   openSheet(tx ? 'Editar gasto' : 'Gastei', body, (el, close) => {
     const f = el.querySelector('form');
@@ -119,38 +119,37 @@ export function invoiceAmountForm(card, key) {
 // ---------- Entrada ----------
 export function incomeForm(tx, onSaved) {
   if (needAccount()) return;
-  const t = tx || { date: F.today(), accountId: state.profile.lastIn?.accountId || state.accounts.find((a) => a.scope === 'PJ')?.id || state.accounts[0]?.id, category: 'Trabalhos de videomaker' };
+  const accs = F.accountsOf('ALL');
+  const t = tx || { date: F.today(), accountId: state.profile.lastIn?.accountId && byId('accounts', state.profile.lastIn.accountId) ? state.profile.lastIn.accountId : (F.accountsOf('PF')[0] || accs[0])?.id, category: 'Trabalhos de videomaker' };
+  let accountId = t.accountId;
   const clients = [...new Set(state.transactions.filter((x) => x.type === 'in' && x.client).map((x) => x.client))];
-  const body = `<form class="quick" autocomplete="off">
-    <label class="amount-label">Quanto recebeu<input class="amount in" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}"></label>
-    <div class="grid2">
-      <label>Data<input type="date" name="date" value="${esc(t.date)}" required></label>
-      <label>Conta de destino<select name="accountId">${accOpts(t.accountId)}</select></label>
-    </div>
-    <label>Categoria<select name="category">${CATEGORIES_IN.map((c) => opt(c, c, t.category)).join('')}</select></label>
-    <label>Cliente ou empresa pagadora<input name="client" list="clients" value="${esc(t.client || '')}" placeholder="Nome do cliente"></label>
+  const body = `<form class="quick xform" autocomplete="off">
+    <input class="amount in" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}" aria-label="Valor recebido">
+    ${accs.length > 1 ? `<div><p class="field-l">Caiu em qual conta?</p><div class="pay-toggle acc">${accs.map((a) => `<button type="button" data-acc="${a.id}"><span>${a.scope === 'PJ' ? 'Empresa (PJ)' : 'Pessoal (PF)'}</span><small>${esc(a.name)}</small></button>`).join('')}</div></div>` : `<p class="muted small center">Vai para: <b>${esc(accs[0].name)}</b></p>`}
+    <input name="client" list="clients" value="${esc(t.client || '')}" placeholder="De quem? (opcional)" aria-label="Cliente">
     <datalist id="clients">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-    <details class="opts"><summary>Mais opções</summary><div class="grid2">
-      <label>Origem<select name="origin">${['Pix', 'Transferência', 'Boleto', 'Cartão / maquininha', 'Dinheiro', 'Outro'].map((o) => opt(o, o, t.origin)).join('')}</select></label>
+    <details class="opts"><summary>Mais opções</summary>
+      <label>Data<input type="date" name="date" value="${esc(t.date)}" required></label>
+      <label>Tipo de entrada<select name="category">${CATEGORIES_IN.map((c) => opt(c, c, t.category)).join('')}</select></label>
       <label>Descrição<input name="description" value="${esc(t.description || '')}" placeholder="Ex.: vídeo institucional"></label>
-    </div></details>
-    <p class="muted small" data-hint></p>
-    <div class="row gap end">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn in big">Salvar entrada</button></div>
+    </details>
+    <div class="row gap sticky-save">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn in big">Salvar entrada</button></div>
   </form>`;
   openSheet(tx ? 'Editar entrada' : 'Recebi', body, (el, close) => {
     const f = el.querySelector('form');
-    if (!tx) setTimeout(() => f.amount.focus(), 250);
-    const hint = () => { const sc = byId('accounts', f.accountId.value)?.scope; el.querySelector('[data-hint]').textContent = sc === 'PJ' ? 'Entrada na conta da empresa: conta como faturamento do MEI, não como dinheiro pessoal.' : 'Entrada na conta pessoal.'; };
-    f.accountId.onchange = hint; hint();
+    const sync = () => el.querySelectorAll('[data-acc]').forEach((b) => b.classList.toggle('on', b.dataset.acc === accountId));
+    el.querySelectorAll('[data-acc]').forEach((b) => (b.onclick = () => { accountId = b.dataset.acc; sync(); })); sync();
     el.querySelector('[data-del]')?.addEventListener('click', async () => { if (await confirmBox('Excluir esta entrada?', 'Excluir', true)) { remove('transactions', tx.id, tx.description); close(); changed(); } });
     f.onsubmit = (e) => {
       e.preventDefault();
-      const amount = num(f, 'amount'); if (!(amount > 0)) return toast('Informe um valor válido', 'warn');
-      const item = { ...(tx || {}), type: 'in', amount: F.round2(amount), date: f.date.value, accountId: f.accountId.value, category: f.category.value, client: f.client.value.trim(), origin: f.origin.value, description: f.description.value.trim() || f.client.value.trim() || f.category.value, createdAt: tx?.createdAt || new Date().toISOString() };
+      const amount = num(f, 'amount'); if (!(amount > 0)) return toast('Digite o valor', 'warn');
+      const acc = byId('accounts', accountId) || accs[0];
+      const item = { ...(tx || {}), type: 'in', amount: F.round2(amount), date: f.date.value, accountId: acc.id, category: f.category.value, client: f.client.value.trim(), origin: tx?.origin || 'Pix', description: f.description.value.trim() || f.client.value.trim() || 'Entrada', createdAt: tx?.createdAt || new Date().toISOString() };
       item.scope = F.txScope(item);
       upsert('transactions', item, `entrada ${F.brl(item.amount)} ${item.description}`);
       state.profile.lastIn = { accountId: item.accountId };
-      close(); changed(); toast(`Entrada de ${F.brl(item.amount)} registrada`);
+      close(); changed();
+      toast(tx ? 'Entrada atualizada' : `+${F.brl(item.amount)} na conta ${acc.scope}. Saldo: ${F.brl(F.accountBalance(acc))}`);
       if (!tx) onSaved?.(item);
     };
   });
@@ -191,6 +190,24 @@ export function editTransaction(t) {
 // ---------- Conta bancária ----------
 export function accountForm(a) {
   const x = a || { bank: 'Banco Inter', scope: 'PF', initialDate: F.today() };
+  if (!a?.id) {
+    openSheet('Minha conta', `<form class="xform">
+      <div><p class="field-l">Qual conta?</p><div class="pay-toggle"><button type="button" data-sc="PF"><span>Pessoal (PF)</span><small>Inter Pessoa Física</small></button><button type="button" data-sc="PJ"><span>Empresa (PJ)</span><small>Inter Empresas</small></button></div></div>
+      <p class="field-l">Quanto tem nela agora?</p>
+      <input class="amount in" name="initialBalance" inputmode="decimal" placeholder="0,00" required aria-label="Saldo atual">
+      <p class="muted small">Copie o saldo que aparece no app do Inter. Daqui pra frente, o que você lançar atualiza o saldo sozinho.</p>
+      <div class="row sticky-save"><button class="btn primary big">Salvar</button></div></form>`, (el, close) => {
+      const f = el.querySelector('form'); let sc = x.scope || 'PF';
+      const sync = () => el.querySelectorAll('[data-sc]').forEach((b) => b.classList.toggle('on', b.dataset.sc === sc));
+      el.querySelectorAll('[data-sc]').forEach((b) => (b.onclick = () => { sc = b.dataset.sc; sync(); })); sync();
+      f.onsubmit = (e) => {
+        e.preventDefault(); const bal = num(f, 'initialBalance'); if (isNaN(bal)) return toast('Digite o saldo', 'warn');
+        upsert('accounts', { name: sc === 'PJ' ? 'Inter Empresas' : 'Inter Pessoa Física', bank: 'Banco Inter', scope: sc, initialDate: F.today(), initialBalance: F.round2(bal) });
+        close(); changed(); toast(`Conta ${sc} salva com ${F.brl(bal)}`);
+      };
+    });
+    return;
+  }
   openSheet(a?.id ? 'Editar conta' : 'Nova conta', `<form>
     <label>Nome<input name="name" required value="${esc(x.name || '')}" placeholder="Ex.: Inter PF"></label>
     <div class="grid2"><label>Banco<input name="bank" value="${esc(x.bank || '')}"></label>
