@@ -8,18 +8,18 @@ import * as Imp from './importer.js';
 import { $, $$, esc, toast, openSheet, closeAllSheets, confirmBox, promptPassword, download, shareOrDownload, destroyCharts } from './ui.js';
 import { buildDemo } from './demo.js';
 import * as H from './hud.js';
+import * as S from './simple.js';
 
 const ui = V.ui;
 const ROUTES = {
-  '': ['Início', V.dashboard], checkup: ['Meu dinheiro hoje', V.checkup], lancamentos: ['Lançamentos', V.lancamentos], entradas: ['Entradas e clientes', V.entradas], contas: ['Contas fixas', V.contas],
-  cartoes: ['Cartões', V.cartoes], analise: ['Análise', V.analise], investir: ['Investir', V.investir], reserva: ['Reserva', V.reserva],
+  '': ['Início', S.home], gastos: ['Gastos', S.gastos], cartao: ['Cartão de crédito', S.cartao], invest: ['Investimentos', S.invest], painel: ['Painel completo', V.dashboard], checkup: ['Meu dinheiro hoje', V.checkup], lancamentos: ['Lançamentos', V.lancamentos], entradas: ['Entradas e clientes', V.entradas], contas: ['Contas fixas', V.contas],
+  cartoes: ['Cartões', V.cartoes], analise: ['Análise', V.analise], investir: ['Ofertas e comparador', V.investir], reserva: ['Reserva', V.reserva],
   dividir: ['Minhas porcentagens', V.dividir], metas: ['Metas 2027', V.metas], relatorios: ['Relatórios', V.relatorios], bancos: ['Conectar meus bancos', V.bancos],
   ajustes: ['Ajustes', V.ajustes], inicio: ['Cadastro inicial', () => V.inicio(ui.wizStep || 0)],
 };
-const MENU = [['#', 'Dia a dia'], ['', 'home', 'Início'], ['lancamentos', 'list', 'Lançamentos'], ['entradas', 'briefcase', 'Entradas e clientes'], ['contas', 'calendar', 'Contas fixas'], ['cartoes', 'card', 'Cartões'],
-  ['#', 'Planejar'], ['dividir', 'split', 'Minhas porcentagens'], ['checkup', 'scan', 'Meu dinheiro hoje'], ['investir', 'trend', 'Investir'], ['reserva', 'shield', 'Reserva de emergência'], ['metas', 'target', 'Metas até dez/2027'],
-  ['#', 'Entender'], ['analise', 'spark', 'Análise inteligente'], ['relatorios', 'file', 'Relatórios'],
-  ['#', 'Sistema'], ['bancos', 'bank', 'Conectar meus bancos'], ['ajustes', 'gear', 'Ajustes']];
+const MENU = [['#', 'Principal'], ['', 'home', 'Início'], ['gastos', 'list', 'Gastos'], ['cartao', 'card', 'Cartão de crédito'], ['invest', 'trend', 'Investimentos'],
+  ['#', 'Organizar'], ['dividir', 'split', 'Minhas porcentagens'], ['checkup', 'scan', 'Saldos das contas'], ['entradas', 'briefcase', 'Entradas e clientes'], ['contas', 'calendar', 'Contas fixas'], ['reserva', 'shield', 'Reserva de emergência'], ['metas', 'target', 'Metas até dez/2027'],
+  ['#', 'Avançado'], ['painel', 'spark', 'Painel completo'], ['analise', 'spark', 'Análise inteligente'], ['investir', 'trend', 'Ofertas e comparador'], ['lancamentos', 'list', 'Todos os lançamentos'], ['relatorios', 'file', 'Relatórios'], ['bancos', 'bank', 'Importar extrato'], ['ajustes', 'gear', 'Ajustes']];
 
 // ---------- Bloqueio ----------
 async function showLock() {
@@ -45,7 +45,7 @@ async function showLock() {
   $('#create')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
     if (f.pw.value !== f.pw2.value) return err('As senhas não conferem.');
-    await C.createVault(f.pw.value, 'real'); C.audit('segurança', 'Cofre criado'); location.hash = '#/inicio'; start();
+    await C.createVault(f.pw.value, 'real'); C.audit('segurança', 'Cofre criado'); location.hash = '#/'; start();
   });
   $('#demo').onclick = async () => {
     const DEMO_PW = 'demonstracao-dados-ficticios';
@@ -76,8 +76,7 @@ function start() {
   <header class="top"><button class="icon-btn" data-act="menu" aria-label="Menu">${H.icon('menu')}</button><h1 id="title"></h1><button class="icon-btn" data-act="lock" aria-label="Bloquear">${H.icon('lock')}</button></header>
   <nav class="side" id="side"><div class="brand">${H.core({ size: 34, mood: "idle" })}<div><b>Meu Gestor</b><small>Financeiro · PF + PJ</small></div></div>${MENU.map(([r, i, l]) => r === '#' ? `<div class="nav-group">${i}</div>` : `<a href="#/${r}" data-r="${r}">${H.icon(i)}${l}</a>`).join('')}</nav>
   <main id="view" class="view"></main>
-  <nav class="tabbar"><a href="#/" data-r="">${H.icon('home')}Início</a><a href="#/lancamentos" data-r="lancamentos">${H.icon('list')}Lançar</a><button class="fab" data-act="fab" aria-label="Adicionar">${H.icon('plus')}</button><a href="#/investir" data-r="investir">${H.icon('trend')}Investir</a><button data-act="menu">${H.icon('menu')}Mais</button></nav>`;
-  if (!C.state.setupDone && !C.isDemo() && !location.hash.startsWith('#/inicio')) location.hash = '#/inicio';
+  <nav class="tabbar"><a href="#/" data-r="">${H.icon('home')}Início</a><a href="#/gastos" data-r="gastos">${H.icon('list')}Gastos</a><button class="fab" data-act="new-out" aria-label="Lançar gasto">${H.icon('plus')}</button><a href="#/cartao" data-r="cartao">${H.icon('card')}Cartão</a><a href="#/invest" data-r="invest">${H.icon('trend')}Investir</a></nav>`;
   render();
 }
 function route() { return location.hash.replace(/^#\/?/, '').split('?')[0]; }
@@ -120,7 +119,7 @@ const actions = {
   },
   fab: () => openSheet('Adicionar', `<div class="fab-menu"><button class="btn out big" data-act="new-out">− Saída / gasto</button><button class="btn in big" data-act="new-in">+ Entrada</button><button class="btn big" data-act="new-transfer">⇄ Transferência entre contas</button></div>`),
   'new-out': () => { closeAllSheets(); Fm.expenseForm(); },
-  'new-out-card': (d) => { C.state.profile.lastOut = { ...(C.state.profile.lastOut || {}), method: 'Cartão de crédito', cardId: d.id }; Fm.expenseForm(); },
+  'new-out-card': (d) => { C.state.profile.lastOut = { ...(C.state.profile.lastOut || {}), kind: 'credito', cardId: d.id }; Fm.expenseForm(); },
   'new-in': () => { closeAllSheets(); Fm.incomeForm(null, (t) => offerDivide(t)); },
   'new-transfer': () => { closeAllSheets(); Fm.transferForm(); },
   'edit-tx': (d) => { const t = find('transactions', d.id); if (t) Fm.editTransaction(t); },
@@ -140,6 +139,9 @@ const actions = {
   'new-offer': () => Fm.offerForm(), 'edit-offer': (d) => Fm.offerForm(find('offers', d.id)),
   'new-goal': () => Fm.goalForm(), 'edit-goal': (d) => Fm.goalForm(find('goals', d.id)),
   'quick-goal-reserve': () => { C.upsert('goals', { name: 'Completar minha reserva de emergência', kind: 'reserva', deadline: '2027-12-31', scope: 'PF', active: true, investmentIds: [] }); Fm.changed(); },
+  'gasto-tab': (d) => { ui.gastoTab = d.v; rerender(); },
+  'pick-card': (d) => { ui.cardId = d.v; rerender(); },
+  'invoice-amount': (d) => Fm.invoiceAmountForm(find('cards', d.id), d.key),
   'dash-chart': (d) => { ui.dashChart = d.v; rerender(); },
   'split-add': () => { ui.splitDraft = readSplitDraft(); ui.splitDraft.push({ name: '', kind: 'outro', pct: 5 }); rerender(); },
   'split-del': (d) => { ui.splitDraft = readSplitDraft(); ui.splitDraft.splice(Number(d.v), 1); rerender(); },

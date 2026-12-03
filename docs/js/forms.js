@@ -1,9 +1,9 @@
 // Formulários: cadastro rápido de gastos/entradas, transferências, contas fixas, cartões,
 // contas bancárias, investimentos, metas e ofertas do Inter.
-import { state, upsert, remove, byId, save, audit, uid, CATEGORIES_IN, CATEGORIES_OUT, METHODS } from './core.js';
+import { state, upsert, remove, byId, save, audit, uid, CATEGORIES_IN, CATEGORIES_OUT, METHODS, CAT_ICON, CAT_SHORT } from './core.js';
 import * as F from './finance.js';
 import { KINDS } from './invest.js';
-import { learnRule } from './importer.js';
+import { learnRule, guessCategory } from './importer.js';
 import { esc, opt, openSheet, toast, confirmBox } from './ui.js';
 
 export const changed = () => { F.updateSnapshot(); save(); window.dispatchEvent(new Event('data-changed')); };
@@ -19,7 +19,7 @@ function topCategories(type) {
   return [...base].sort((a, b) => (count[b] || 0) - (count[a] || 0));
 }
 function needAccount() {
-  if (!state.accounts.length) { toast('Cadastre primeiro uma conta bancária em Ajustes › Contas', 'warn'); location.hash = '#/ajustes'; return true; }
+  if (!state.accounts.length) { toast('Primeiro, informe sua conta e o saldo dela', 'warn'); accountForm({ name: 'Inter Pessoa Física', bank: 'Banco Inter', scope: 'PF', initialDate: F.today(), isNew: true }); return true; }
   return false;
 }
 
@@ -27,60 +27,91 @@ function needAccount() {
 export function expenseForm(tx) {
   if (needAccount()) return;
   const last = state.profile.lastOut || {};
-  const t = tx || { date: F.today(), method: last.method || 'Pix', accountId: last.accountId || state.accounts[0]?.id, cardId: last.cardId, installments: 1, category: '' };
-  const cats = topCategories('out');
-  const body = `<form class="quick" autocomplete="off">
-    <label class="amount-label">Valor<input class="amount" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}"></label>
-    <div class="chips" role="radiogroup" aria-label="Categoria">${cats.map((c) => `<button type="button" class="chip ${t.category === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  const cards = F.cardsOf('ALL');
+  const t = tx || { date: F.today(), accountId: last.accountId || F.accountsOf('PF')[0]?.id || state.accounts[0]?.id, cardId: last.cardId, installments: 1, category: '' };
+  let credit = tx ? !!tx.cardId : last.kind === 'credito' && cards.length > 0;
+  let cardId = t.cardId && byId('cards', t.cardId) ? t.cardId : cards[0]?.id;
+  let n = Math.max(1, parseInt(t.installments) || 1);
+  const cats = topCategories('out').slice(0, 12);
+  const body = `<form class="quick xform" autocomplete="off">
+    <input class="amount" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}" aria-label="Valor">
+    <div class="pay-toggle" role="radiogroup" aria-label="Como pagou">
+      <button type="button" data-pay="debito"><span>Débito / Pix</span><small>sai da conta</small></button>
+      <button type="button" data-pay="credito"><span>Crédito</span><small>vai pra fatura</small></button>
+    </div>
+    <div class="if-credit">
+      ${cards.length > 1 ? `<div class="chips">${cards.map((c) => `<button type="button" class="chip" data-card="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+      ${cards.length ? `<div class="stepper"><span>Parcelas</span><button type="button" class="icon-btn" data-n="-1" aria-label="Menos parcelas">−</button><b data-nv>1x</b><button type="button" class="icon-btn" data-n="1" aria-label="Mais parcelas">+</button></div><p class="muted small" data-inst-hint></p>`
+        : `<p class="warn-text small">Você ainda não cadastrou seu cartão de crédito. <button type="button" class="btn sm" data-newcard>Cadastrar agora</button></p>`}
+    </div>
+    <div class="cat-grid" role="radiogroup" aria-label="Categoria">${cats.map((c) => `<button type="button" class="cat ${t.category === c ? 'on' : ''}" data-cat="${esc(c)}"><i>${CAT_ICON[c] || '📦'}</i><span>${esc(CAT_SHORT[c] || c)}</span></button>`).join('')}</div>
     <input type="hidden" name="category" value="${esc(t.category || '')}">
-    <label>Descrição<input name="description" placeholder="Ex.: lanche, Uber, Adobe" value="${esc(t.description || '')}" list="desc-list"></label>
+    <input name="description" placeholder="O que foi? (opcional)" value="${esc(t.description || '')}" list="desc-list" aria-label="Descrição">
     <datalist id="desc-list">${[...new Set(state.transactions.filter((x) => x.type === 'out').slice(-200).map((x) => x.description).filter(Boolean))].slice(-60).map((d) => `<option value="${esc(d)}">`).join('')}</datalist>
-    <div class="grid2">
+    <details class="opts"><summary>Mais opções</summary>
       <label>Data<input type="date" name="date" value="${esc(t.date)}" required></label>
-      <label>Forma de pagamento<select name="method">${METHODS.map((m) => opt(m, m, t.cardId ? 'Cartão de crédito' : t.method)).join('')}</select></label>
-    </div>
-    <div class="grid2 if-account"><label>Conta utilizada<select name="accountId">${accOpts(t.accountId)}</select></label><div class="scope-hint" data-scope-hint></div></div>
-    <div class="grid2 if-card">
-      <label>Cartão<select name="cardId">${state.cards.length ? cardOpts(t.cardId) : '<option value="">Nenhum cartão cadastrado</option>'}</select></label>
-      <label>Parcelas<input type="number" name="installments" min="1" max="48" value="${esc(t.installments || 1)}"></label>
-    </div>
-    <p class="muted small if-card" data-inst-hint></p>
-    <label class="switch"><input type="checkbox" name="recurring" ${t.recurring ? 'checked' : ''}> Gasto recorrente (se repete todo mês)</label>
-    <div class="row gap end">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary block">Salvar gasto</button></div>
+      <label class="if-debit">Saiu de qual conta<select name="accountId">${accOpts(t.accountId)}</select></label>
+      <label class="switch"><input type="checkbox" name="recurring" ${t.recurring ? 'checked' : ''}> Repete todo mês</label>
+    </details>
+    <div class="row gap">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary big">Salvar gasto</button></div>
   </form>`;
-  openSheet(tx ? 'Editar gasto' : 'Nova saída', body, (el, close) => {
+  openSheet(tx ? 'Editar gasto' : 'Gastei', body, (el, close) => {
     const f = el.querySelector('form');
     if (!tx) setTimeout(() => f.amount.focus(), 250);
     const sync = () => {
-      const card = f.method.value === 'Cartão de crédito';
-      el.querySelectorAll('.if-card').forEach((x) => (x.hidden = !card));
-      el.querySelectorAll('.if-account').forEach((x) => (x.hidden = card));
-      const sc = card ? byId('cards', f.cardId.value)?.scope : byId('accounts', f.accountId.value)?.scope;
-      const hint = el.querySelector('[data-scope-hint]'); if (hint) hint.innerHTML = sc ? `<span class="badge ${sc}">${sc === 'PF' ? 'Pessoal' : 'Empresa'}</span>` : '';
-      const n = parseInt(f.installments.value) || 1, v = F.parseMoney(f.amount.value);
-      el.querySelector('[data-inst-hint]').textContent = card && n > 1 && v > 0 ? `${n}x de ${F.brl(v / n)} — cada parcela entra no mês correspondente; o limite fica comprometido com o total.` : '';
+      el.querySelectorAll('[data-pay]').forEach((b) => b.classList.toggle('on', (b.dataset.pay === 'credito') === credit));
+      el.querySelectorAll('.if-credit').forEach((x) => (x.hidden = !credit));
+      el.querySelectorAll('.if-debit').forEach((x) => (x.hidden = credit));
+      el.querySelectorAll('[data-card]').forEach((b) => b.classList.toggle('on', b.dataset.card === cardId));
+      const nv = el.querySelector('[data-nv]'); if (nv) nv.textContent = n === 1 ? 'à vista' : `${n}x`;
+      const v = F.parseMoney(f.amount.value); const h = el.querySelector('[data-inst-hint]');
+      if (h) h.textContent = n > 1 && v > 0 ? `${n}x de ${F.brl(v / n)}` : '';
     };
+    el.querySelectorAll('[data-pay]').forEach((b) => (b.onclick = () => { credit = b.dataset.pay === 'credito'; sync(); }));
+    el.querySelectorAll('[data-card]').forEach((b) => (b.onclick = () => { cardId = b.dataset.card; sync(); }));
+    el.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { n = Math.min(48, Math.max(1, n + Number(b.dataset.n))); sync(); }));
+    el.querySelector('[data-newcard]')?.addEventListener('click', () => { close(); cardForm(); });
     f.oninput = sync; sync();
     el.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => { el.querySelectorAll('[data-cat]').forEach((x) => x.classList.remove('on')); b.classList.add('on'); f.category.value = b.dataset.cat; }));
+    f.description.addEventListener('change', () => { if (!f.category.value && f.description.value) { const g = guessCategory(f.description.value, 'out'); if (g && g !== 'Outros') el.querySelector(`[data-cat="${CSS.escape(g)}"]`)?.click(); } });
     el.querySelector('[data-del]')?.addEventListener('click', async () => { if (await confirmBox('Excluir este gasto?', 'Excluir', true)) { remove('transactions', tx.id, tx.description); close(); changed(); toast('Gasto excluído'); } });
     f.onsubmit = (e) => {
       e.preventDefault();
       const amount = num(f, 'amount');
-      if (!(amount > 0)) return toast('Informe um valor válido', 'warn');
-      const card = f.method.value === 'Cartão de crédito';
-      if (card && !f.cardId.value) return toast('Cadastre um cartão em Cartões', 'warn');
+      if (!(amount > 0)) return toast('Digite o valor', 'warn');
+      if (credit && !cardId) return toast('Cadastre seu cartão primeiro', 'warn');
+      const desc = f.description.value.trim();
+      const category = f.category.value || (desc ? guessCategory(desc, 'out') : 'Outros');
       const item = {
-        ...(tx || {}), type: 'out', amount: F.round2(amount), date: f.date.value, category: f.category.value || 'Outros',
-        description: f.description.value.trim() || f.category.value || 'Gasto', method: f.method.value,
-        accountId: card ? null : f.accountId.value, cardId: card ? f.cardId.value : null,
-        installments: card ? Math.max(1, parseInt(f.installments.value) || 1) : 1, recurring: f.recurring.checked,
+        ...(tx || {}), type: 'out', amount: F.round2(amount), date: f.date.value, category,
+        description: desc || category, method: credit ? 'Cartão de crédito' : 'Débito / Pix',
+        accountId: credit ? null : f.accountId.value, cardId: credit ? cardId : null,
+        installments: credit ? n : 1, recurring: f.recurring.checked,
         createdAt: tx?.createdAt || new Date().toISOString(),
       };
       item.scope = F.txScope(item);
       upsert('transactions', item, `gasto ${F.brl(item.amount)} ${item.description}`);
-      learnRule(item.description, item.category);
-      state.profile.lastOut = { method: item.method, accountId: item.accountId || state.profile.lastOut?.accountId, cardId: item.cardId || state.profile.lastOut?.cardId };
-      close(); changed(); toast(tx ? 'Gasto atualizado' : `Gasto de ${F.brl(item.amount)} registrado`);
+      if (desc) learnRule(desc, category);
+      state.profile.lastOut = { kind: credit ? 'credito' : 'debito', accountId: item.accountId || last.accountId, cardId: item.cardId || last.cardId };
+      close(); changed(); toast(tx ? 'Gasto atualizado' : `${F.brl(item.amount)} em ${CAT_SHORT[category] || category} · ${credit ? 'crédito' : 'débito/Pix'}`);
+    };
+  });
+}
+
+export function invoiceAmountForm(card, key) {
+  const inv = F.cardInvoices(card).find((i) => i.key === key) || { key, computed: 0, informed: null };
+  openSheet('Valor da fatura', `<form>
+    <p class="muted">Copie o valor da fatura de <b>${F.monthLabel(key, true)}</b> que aparece no app do Inter.</p>
+    <input class="amount" name="amount" inputmode="decimal" placeholder="0,00" value="${esc(money(inv.informed ?? ''))}" aria-label="Valor da fatura">
+    <p class="muted small">Lançado aqui no app: ${F.brl(inv.computed || 0)}. O valor que você informar passa a valer para os cálculos.</p>
+    <div class="row gap">${inv.informed != null ? '<button type="button" class="btn ghost" data-clear>Usar o calculado</button>' : ''}<button class="btn primary big">Salvar valor</button></div>
+  </form>`, (el, close) => {
+    const f = el.querySelector('form'); setTimeout(() => f.amount.focus(), 250);
+    el.querySelector('[data-clear]')?.addEventListener('click', () => { delete card.invoiceAmounts[key]; audit('cards', `Fatura ${card.name} ${key}: volta ao calculado`); close(); changed(); });
+    f.onsubmit = (e) => {
+      e.preventDefault(); const v = num(f, 'amount'); if (!(v >= 0)) return toast('Digite o valor', 'warn');
+      card.invoiceAmounts = card.invoiceAmounts || {}; card.invoiceAmounts[key] = F.round2(v);
+      audit('cards', `Fatura ${card.name} ${key} informada: ${F.brl(v)}`); close(); changed(); toast('Fatura atualizada');
     };
   });
 }
@@ -91,7 +122,7 @@ export function incomeForm(tx, onSaved) {
   const t = tx || { date: F.today(), accountId: state.profile.lastIn?.accountId || state.accounts.find((a) => a.scope === 'PJ')?.id || state.accounts[0]?.id, category: 'Trabalhos de videomaker' };
   const clients = [...new Set(state.transactions.filter((x) => x.type === 'in' && x.client).map((x) => x.client))];
   const body = `<form class="quick" autocomplete="off">
-    <label class="amount-label">Valor recebido<input class="amount in" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}"></label>
+    <label class="amount-label">Quanto recebeu<input class="amount in" name="amount" inputmode="decimal" placeholder="0,00" required value="${esc(money(t.amount))}"></label>
     <div class="grid2">
       <label>Data<input type="date" name="date" value="${esc(t.date)}" required></label>
       <label>Conta de destino<select name="accountId">${accOpts(t.accountId)}</select></label>
@@ -99,14 +130,14 @@ export function incomeForm(tx, onSaved) {
     <label>Categoria<select name="category">${CATEGORIES_IN.map((c) => opt(c, c, t.category)).join('')}</select></label>
     <label>Cliente ou empresa pagadora<input name="client" list="clients" value="${esc(t.client || '')}" placeholder="Nome do cliente"></label>
     <datalist id="clients">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-    <div class="grid2">
+    <details class="opts"><summary>Mais opções</summary><div class="grid2">
       <label>Origem<select name="origin">${['Pix', 'Transferência', 'Boleto', 'Cartão / maquininha', 'Dinheiro', 'Outro'].map((o) => opt(o, o, t.origin)).join('')}</select></label>
       <label>Descrição<input name="description" value="${esc(t.description || '')}" placeholder="Ex.: vídeo institucional"></label>
-    </div>
+    </div></details>
     <p class="muted small" data-hint></p>
-    <div class="row gap end">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn primary block">Salvar entrada</button></div>
+    <div class="row gap end">${tx ? '<button type="button" class="btn danger ghost" data-del>Excluir</button>' : ''}<button class="btn in big">Salvar entrada</button></div>
   </form>`;
-  openSheet(tx ? 'Editar entrada' : 'Nova entrada', body, (el, close) => {
+  openSheet(tx ? 'Editar entrada' : 'Recebi', body, (el, close) => {
     const f = el.querySelector('form');
     if (!tx) setTimeout(() => f.amount.focus(), 250);
     const hint = () => { const sc = byId('accounts', f.accountId.value)?.scope; el.querySelector('[data-hint]').textContent = sc === 'PJ' ? 'Entrada na conta da empresa: conta como faturamento do MEI, não como dinheiro pessoal.' : 'Entrada na conta pessoal.'; };

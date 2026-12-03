@@ -218,3 +218,16 @@ test('minhas porcentagens: dízimo 10% + guardar 25%', async () => {
   delete s.profile.splitRules; s.profile.titheEnabled = true; s.profile.tithePct = 10;
   assert.equal(F.splitRules()[0].pct, 10);
 });
+
+test('fatura: valor informado pelo usuário prevalece', async () => {
+  await fresh();
+  const pf = C.upsert('accounts', { name: 'PF', scope: 'PF', initialBalance: 1000, initialDate: '2026-01-01' });
+  const c = C.upsert('cards', { name: 'Inter', scope: 'PF', limit: 5000, closingDay: 3, dueDay: 10, accountId: pf.id });
+  C.upsert('transactions', { type: 'out', amount: 100, date: '2026-12-01', cardId: c.id, category: 'Lazer' });
+  const key = F.invoiceKey(c, '2026-12-01');
+  assert.equal(F.cardInvoices(c).find((i) => i.key === key).total, 100);
+  c.invoiceAmounts = { [key]: 750.4 };
+  const inv = F.cardInvoices(c).find((i) => i.key === key);
+  assert.equal(inv.total, 750.4); assert.equal(inv.computed, 100);
+  assert.equal(F.cardOutstanding(c), 750.4);
+});

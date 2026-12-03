@@ -14,7 +14,8 @@ const OUT = process.argv[3] || '/tmp/shots';
   // ---- Fluxo real: criar cofre + cadastro inicial ----
   await page.fill('input[name=pw]', 'senhaforte123'); await page.fill('input[name=pw2]', 'senhaforte123');
   await page.click('text=Criar meu cofre');
-  await page.waitForSelector('.wizard');
+  await page.waitForSelector('[data-act=quick-account]'); // tela inicial simples
+  await page.goto(URL + '#/inicio'); await page.waitForSelector('.wizard');
   await page.fill('input[name=name]', 'Teste'); await page.click('text=Começar');
   await page.click('text=+ Inter Pessoa Física'); await page.fill('.sheet input[name=initialBalance]', '1.500,00'); await page.click('.sheet >> text=Salvar');
   await page.waitForTimeout(300);
@@ -36,17 +37,18 @@ const OUT = process.argv[3] || '/tmp/shots';
   await page.waitForSelector('.hud-hero');
   // ---- gasto rápido (cronometrado) ----
   const t0 = Date.now();
-  await page.click('.fab'); await page.click('text=− Saída / gasto');
+  await page.click('.fab');
   await page.fill('.sheet input[name=amount]', '23,50'); await page.click('.sheet [data-cat="Alimentação"]'); await page.click('.sheet >> text=Salvar gasto');
   await page.waitForSelector('.toast');
   console.log('Tempo para registrar gasto (automação):', Date.now() - t0, 'ms');
   // compra parcelada no cartão
-  await page.click('.fab'); await page.click('text=− Saída / gasto');
-  await page.fill('.sheet input[name=amount]', '1200'); await page.click('.sheet [data-cat="Equipamentos de trabalho"]');
-  await page.selectOption('.sheet select[name=method]', 'Cartão de crédito'); await page.fill('.sheet input[name=installments]', '6');
+  await page.click('.fab');
+  await page.fill('.sheet input[name=amount]', '1200'); await page.click('.sheet [data-pay=credito]');
+  for (let i = 0; i < 5; i++) await page.click('.sheet [data-n="1"]');
+  await page.click('.sheet [data-cat="Equipamentos de trabalho"]');
   await page.click('.sheet >> text=Salvar gasto'); await page.waitForTimeout(300);
   // entrada + dividir
-  await page.click('.fab'); await page.click('.sheet >> text=+ Entrada');
+  await page.goto(URL + '#/'); await page.waitForTimeout(300); await page.click('.hero-actions [data-act=new-in]');
   await page.fill('.sheet input[name=amount]', '2500'); await page.fill('.sheet input[name=client]', 'Cliente Real');
   await page.click('.sheet >> text=Salvar entrada');
   await page.click('text=Definir porcentagens'); await page.waitForSelector('[data-form=split-rules]');
@@ -55,7 +57,9 @@ const OUT = process.argv[3] || '/tmp/shots';
   console.log('Divisão de R$ 2.000:', (await page.$eval('#split-out', (e) => e.innerText)).replace(/\n+/g, ' | '));
   await page.click('[data-act=divide-tx]'); await page.waitForSelector('.plan');
   await page.screenshot({ path: `${OUT}/real-dividir.png`, fullPage: true });
-  await page.goto(URL + '#/'); await page.waitForTimeout(400);
+  await page.goto(URL + '#/cartao'); await page.waitForTimeout(300);
+  console.log('Fatura atual (cartão):', await page.$eval('.cc-v', (e) => e.textContent));
+  await page.goto(URL + '#/painel'); await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/real-dashboard.png`, fullPage: true });
   const kpis = await page.$$eval('.statement li', (els) => els.map((e) => e.innerText.replace(/\n/g, ' | ')));
   console.log(kpis.slice(0, 6).join('\n'));
@@ -64,13 +68,13 @@ const OUT = process.argv[3] || '/tmp/shots';
   await page.fill('input[name=pw]', 'errada'); await page.click('text=Entrar'); await page.waitForSelector('.err:not([hidden])');
   await page.fill('input[name=pw]', 'senhaforte123'); await page.click('text=Entrar'); await page.waitForSelector('.hud-hero');
   await page.waitForTimeout(1500); const persisted = await page.$eval('#core-v', (e) => e.textContent);
-  console.log('Patrimônio após desbloquear:', persisted);
+  console.log('Valor do núcleo após desbloquear:', persisted);
   // backup
   const [dl] = await Promise.all([page.waitForEvent('download').catch(() => null), (async () => { await page.goto(URL + '#/ajustes'); await page.click('text=Fazer backup'); await page.fill('.sheet input[name=pw]', 'bkp12345'); await page.click('.sheet >> text=Continuar'); })()]);
   console.log('Backup gerado:', dl ? await dl.suggestedFilename() : 'NÃO');
   // ---- Demo: todas as telas ----
   await page.click('[data-act=lock]'); await page.waitForSelector('#demo'); await page.click('#demo'); await page.waitForSelector('.hud-hero');
-  for (const r of ['', 'lancamentos', 'entradas', 'contas', 'cartoes', 'analise', 'investir', 'reserva', 'dividir', 'metas', 'relatorios', 'bancos', 'ajustes']) {
+  for (const r of ['', 'gastos', 'cartao', 'invest', 'painel', 'checkup', 'lancamentos', 'entradas', 'contas', 'cartoes', 'analise', 'investir', 'reserva', 'dividir', 'metas', 'relatorios', 'bancos', 'ajustes']) {
     await page.goto(URL + '#/' + r); await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/demo-${r || 'inicio'}.png`, fullPage: true });
   }

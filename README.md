@@ -22,6 +22,12 @@ Meta: chegar a **dezembro de 2027** com uma realidade financeira muito melhor.
 | App instalável | Manifest + Service Worker (PWA) | Ícone na tela de início, abre em tela cheia, funciona offline |
 | Testes | `node --test` (cálculos) e Playwright (fluxos no navegador) | Garantir que os números estão certos |
 
+## Como usar no dia a dia (versão simples)
+- **4 abas:** Início, Gastos, Cartão e Investimentos. O resto fica no menu (☰).
+- **Lançar gasto:** botão + → valor → Débito/Pix ou Crédito → categoria → Salvar.
+- **Cartão:** mostra a fatura aberta; em "Informar valor" você copia o valor do app do Inter.
+- **Investimentos:** seus valores ficam salvos e a "Minha estratégia no Inter" mostra o que mover e quanto ganha a mais.
+
 ## O que está pronto
 
 | Área | Situação |

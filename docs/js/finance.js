@@ -84,7 +84,10 @@ export function cardItems(card) {
 export function cardInvoices(card) {
   const map = {};
   for (const it of cardItems(card)) map[it.invoice] = round2((map[it.invoice] || 0) + it.amount);
-  return Object.keys(map).sort().map((k) => ({ key: k, total: map[k], paid: !!card.paidInvoices?.[k], due: dateInMonth(k, card.dueDay) }));
+  // Valor informado por você (copiado do app do banco) prevalece sobre o calculado.
+  const inf = card.invoiceAmounts || {};
+  Object.keys(inf).forEach((k) => { if (!(k in map)) map[k] = 0; });
+  return Object.keys(map).sort().map((k) => ({ key: k, total: inf[k] != null ? Number(inf[k]) : map[k], computed: map[k], informed: inf[k] != null ? Number(inf[k]) : null, paid: !!card.paidInvoices?.[k], due: dateInMonth(k, card.dueDay) }));
 }
 export function cardOutstanding(card) { return round2(cardInvoices(card).filter((i) => !i.paid).reduce((s, i) => s + i.total, 0)); }
 export function cardNextInvoice(card) {

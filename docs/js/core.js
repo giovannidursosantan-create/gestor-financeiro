@@ -140,7 +140,9 @@ export function uid() { return crypto.randomUUID ? crypto.randomUUID() : Date.no
 export const CATEGORIES_IN = ['Trabalhos de videomaker', 'Clientes recorrentes', 'Trabalhos extras', 'Pró-labore', 'Ajuda de custo', 'Rendimentos', 'Outras receitas'];
 export const CATEGORIES_OUT = ['Alimentação', 'Transporte', 'Saúde e medicamentos', 'Lazer', 'Compras', 'Assinaturas', 'Igreja e dízimo', 'Equipamentos de trabalho', 'Softwares', 'Impostos e MEI', 'Moradia', 'Contas da casa', 'Educação', 'Outros'];
 export const ESSENTIAL_CATS = ['Alimentação', 'Transporte', 'Saúde e medicamentos', 'Impostos e MEI', 'Moradia', 'Contas da casa', 'Igreja e dízimo', 'Educação'];
-export const METHODS = ['Pix', 'Débito', 'Cartão de crédito', 'Dinheiro', 'Boleto', 'Transferência', 'Débito automático'];
+export const CAT_ICON = { 'Alimentação': '🍔', 'Transporte': '🚗', 'Saúde e medicamentos': '💊', 'Lazer': '🎉', 'Compras': '🛍️', 'Assinaturas': '📺', 'Igreja e dízimo': '⛪', 'Equipamentos de trabalho': '🎥', 'Softwares': '💻', 'Impostos e MEI': '🧾', 'Moradia': '🏠', 'Contas da casa': '💡', 'Educação': '📚', 'Outros': '📦', 'Mercado': '🛒' };
+export const CAT_SHORT = { 'Saúde e medicamentos': 'Saúde', 'Igreja e dízimo': 'Dízimo', 'Equipamentos de trabalho': 'Equipamento', 'Impostos e MEI': 'Impostos', 'Contas da casa': 'Contas casa' };
+export const METHODS = ['Débito / Pix', 'Pix', 'Débito', 'Cartão de crédito', 'Dinheiro', 'Boleto', 'Transferência', 'Débito automático'];
 
 export function emptyState() {
   return {

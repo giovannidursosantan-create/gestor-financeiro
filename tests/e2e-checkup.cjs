@@ -5,7 +5,7 @@ const URL = process.argv[2] || 'http://localhost:8765/'; const OUT = process.arg
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(URL);
   await page.fill('input[name=pw]', 'senhaforte123'); await page.fill('input[name=pw2]', 'senhaforte123'); await page.click('text=Criar meu cofre');
-  await page.click('text=Só quero informar saldo e investimentos agora'); await page.waitForSelector('text=1. Saldo nas contas');
+  await page.waitForSelector('[data-act=quick-account]'); await page.goto(URL + '#/checkup'); await page.waitForSelector('text=1. Saldo nas contas');
   await page.click('text=+ Conta Inter PF'); await page.fill('.sheet input[name=initialBalance]', '4.000'); await page.click('.sheet >> text=Salvar'); await page.waitForTimeout(300);
   await page.fill('input[name=essentialMonthlyManual]', '2.500'); await page.click('text=Salvar saldos'); await page.waitForTimeout(300);
   const add = async (name, kind, bal, rate, purpose, liq, mat) => {
@@ -22,7 +22,7 @@ const URL = process.argv[2] || 'http://localhost:8765/'; const OUT = process.arg
   console.log((await page.$eval('.plan', (e) => e.innerText)).slice(0, 900));
   // saldo atualizado depois
   await page.fill(`input[name^=bal_]`, '3.500'); await page.click('text=Salvar saldos'); await page.waitForTimeout(300);
-  await page.goto(URL + '#/'); await page.waitForTimeout(1600);
+  await page.goto(URL + '#/painel'); await page.waitForTimeout(1600);
   console.log('Nas contas (painel):', await page.$eval('.stat-strip b', (e) => e.textContent));
   console.log('ERROS:', errors.length ? errors : 'nenhum'); await b.close();
 })().catch((e) => { console.error('FALHA', e); process.exit(1); });
